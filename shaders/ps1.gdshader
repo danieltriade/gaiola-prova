@@ -14,6 +14,11 @@ global uniform vec3 g_lamp_pos;
 global uniform vec4 g_lamp_color;
 global uniform vec3 g_lamp2_pos;
 global uniform vec4 g_lamp2_color;
+global uniform vec3 g_lamp3_pos;
+global uniform vec4 g_lamp3_color;
+global uniform vec3 g_spot_pos;
+global uniform vec4 g_spot_color;
+global uniform vec4 g_spot_dir;
 global uniform vec3 g_player_pos;
 global uniform float g_flash;
 global uniform vec4 g_ambient;
@@ -31,20 +36,27 @@ const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0
 void vertex() {
 	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	// atenuação do gabarito do Diretor de Arte: 1 / (1 + (d / raio)^2)
+	// luz do gabarito do Diretor de Arte: |N.L| / (1 + (d / raio)^2), em espaço sRGB
 	vec3 L = g_lamp_pos - wpos;
 	float dl = max(length(L), 0.001);
-	float lamp = max(dot(wn, L / dl), 0.0) / (1.0 + pow(dl / g_lamp_color.a, 2.0));
+	float lamp = abs(dot(wn, L / dl)) / (1.0 + pow(dl / g_lamp_color.a, 2.0));
 	vec3 L2 = g_lamp2_pos - wpos;
 	float dl2 = max(length(L2), 0.001);
-	float lamp2 = max(dot(wn, L2 / dl2), 0.0) / (1.0 + pow(dl2 / g_lamp2_color.a, 2.0));
+	float lamp2 = abs(dot(wn, L2 / dl2)) / (1.0 + pow(dl2 / g_lamp2_color.a, 2.0));
+	vec3 L3 = g_lamp3_pos - wpos;
+	float dl3 = max(length(L3), 0.001);
+	float lamp3 = abs(dot(wn, L3 / dl3)) / (1.0 + pow(dl3 / g_lamp3_color.a, 2.0));
+	vec3 LS = g_spot_pos - wpos;
+	float dls = max(length(LS), 0.001);
+	vec3 lds = LS / dls;
+	float cone = pow(clamp((dot(-lds, g_spot_dir.xyz) - g_spot_dir.w) / max(1.0 - g_spot_dir.w, 0.001), 0.0, 1.0), 0.7);
+	float spot = abs(dot(wn, lds)) / (1.0 + pow(dls / g_spot_color.a, 2.0)) * cone;
 	vec3 P = g_player_pos + vec3(0.0, 1.4, 0.0) - wpos;
 	float dp = max(length(P), 0.001);
 	float facing = max(dot(wn, P / dp), 0.0);
-	float near_p = facing * clamp(1.0 - dp / 3.0, 0.0, 1.0);
 	float fl = g_flash * facing * clamp(1.0 - dp / 7.0, 0.0, 1.0);
-	vec3 light = g_ambient.rgb + g_lamp_color.rgb * lamp * 1.5 + g_lamp2_color.rgb * lamp2 * 1.5 + vec3(0.30, 0.28, 0.26) * near_p + vec3(1.8, 1.4, 0.8) * fl;
-	v_light = mix(light, vec3(1.0), emissive) + vec3(hit_flash);
+	vec3 light = g_ambient.rgb + g_lamp_color.rgb * lamp + g_lamp2_color.rgb * lamp2 + g_lamp3_color.rgb * lamp3 + g_spot_color.rgb * spot + vec3(1.8, 1.4, 0.8) * fl;
+	v_light = mix(light, vec3(1.2), emissive) + vec3(hit_flash);
 	vec4 vpos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	v_fog = clamp((-vpos.z - g_fog_range.x) / max(g_fog_range.y - g_fog_range.x, 0.01), 0.0, 1.0);
 	vec4 clip = PROJECTION_MATRIX * vpos;
@@ -66,14 +78,15 @@ void fragment() {
 	if (t.a < 0.5 || magenta) {
 		discard;
 	}
-	vec3 c = t.rgb * v_light;
-	c = mix(c, g_fog_color.rgb, v_fog);
+	// como o gabarito: cor da textura (sRGB) x luz, neblina e 15 bits com dither.
+	// A saída vai em sRGB direto (o renderizador Compatibility não reconverte aqui).
+	vec3 s = pow(t.rgb, vec3(1.0 / 2.2)) * v_light;
+	s = mix(s, g_fog_color.rgb, v_fog);
 	if (g_ps1 > 0.5) {
-		vec3 s = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
 		ivec2 p = ivec2(FRAGCOORD.xy) % 4;
 		float b = BAYER[p.y * 4 + p.x] / 16.0 - 0.5;
-		s = floor(s * 31.0 + 0.5 + b) / 31.0;
-		c = pow(clamp(s, 0.0, 1.0), vec3(2.2));
+		s = floor(clamp(s, 0.0, 1.0) * 31.0 + 0.5 + b) / 31.0;
 	}
+	vec3 c = clamp(s, 0.0, 1.0);
 	ALBEDO = c;
 }

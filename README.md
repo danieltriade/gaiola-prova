@@ -1,15 +1,15 @@
 # Gaiola - sala de prova
 
-Spike técnico do survival horror **Gaiola** (estilo PS1, original), com a spec do Game Designer v0.1. Arte do afogado pelo Diretor de Arte; protagonista e sala ainda provisórias (geradas por código) até chegarem `enfermeira.glb` e `sala_conves_enfermaria.glb`. Sem som por enquanto.
+Spike técnico do survival horror **Gaiola** (estilo PS1, original), com a spec do Game Designer v0.1 e a arte v0.1 do Diretor de Arte (`enfermeira.glb`, `afogado.glb`, `sala_conves_enfermaria.glb`). Sem som por enquanto.
 
 **Jogar no navegador do PC:** https://danieltriade.github.io/gaiola-prova/
 
 ## O que tem
-- Salão das redes com 3 câmeras fixas (C1 entrada, C2 baixa entre as redes, C3 fundo) e corredor dos camarotes vazio atrás da porta.
+- Convés das redes (6 x 11 m) com 3 câmeras fixas do .glb (C1 entrada, C2 baixa entre as redes, C3 fundo), trocadas pelos gatilhos `gatilho_c1..c3`; enfermaria de bordo atrás da porta trancada (câmera `cam_enfermaria`).
 - Controle **moderno** (padrão, com trava de direção no corte de câmera) e **tanque** (tecla T).
 - Revólver de 6 com recarga instantânea; 8 balas na sala (6 + 2 na mala). Mira automática; mirando, frente = mira alta (cabeça), trás = baixa.
 - Chave de ferro na mala; porta trancada que abre com ela. Textos de exame: redes, rádio, trilha de lodo, mala, quadro de paradas.
-- Afogado começa caído debaixo das redes e levanta ao pegar a chave ou ao passar da linha do meio; persegue devagar, agarra (aperte E repetido para se soltar), cai com 4 tiros no corpo ou 2 na cabeça.
+- Afogado começa caído debaixo da rede (`spawn_afogado_caido`) e levanta ao pegar a chave ou ao passar da linha do meio (z > 5,5); persegue devagar, agarra (aperte E repetido para se soltar), cai com 4 tiros no corpo ou 2 na cabeça.
 - Efeito PS1: 320x240 sem filtro, jitter de vértice, textura afim, luz por vértice, neblina, dithering 15 bits (F2 liga e desliga).
 
 ## Dados
@@ -32,5 +32,5 @@ Tanque: trás + Shift faz meia-volta. Morreu: R recomeça. `?fps` na URL mostra 
 ## Técnica
 - Godot 4.7.2, GDScript, renderer Compatibility (WebGL 2). Export web **sem threads** (dispensa SharedArrayBuffer e cabeçalhos especiais).
 - O GitHub Actions (`.github/workflows/pages.yml`) baixa o Godot, importa, exporta e publica a cada push na `main`.
-- `scripts/rooms.gd`: salas como dados. `shaders/ps1.gdshader`: material PS1 (também recorta o magenta das texturas do Diretor de Arte). `scripts/ps1.gd`: carrega os .glb e troca os materiais pelo PS1.
+- `scripts/rooms.gd`: o que o .glb não traz (colisão em caixas simples, porta, nome, ambiente). Câmeras, gatilhos, pontos de exame `exam_*`, luzes `luz_*` e pontos de nascimento vêm dos nós do `.glb`. `shaders/ps1.gdshader`: material PS1 (também recorta o magenta das texturas do Diretor de Arte). `scripts/ps1.gd`: carrega os .glb e troca os materiais pelo PS1.
 - Teste ponta a ponta no Chrome headless: `node testes/t_sala.mjs <url> <pasta_prints>` (Node 22).

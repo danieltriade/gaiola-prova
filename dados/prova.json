@@ -13,7 +13,7 @@
     "protagonista.andar_m_s",
     "protagonista.correr_m_s",
     "mala_balas",
-    "linha_do_meio_x",
+    "linha_do_meio_z",
     "protagonista.animacao_andar_m_s",
     "protagonista.animacao_correr_m_s",
     "afogado.animacao_andar_m_s"
@@ -43,7 +43,7 @@
     "animacao_andar_m_s": 0.45
   },
   "mala_balas": 2,
-  "linha_do_meio_x": 0.0,
+  "linha_do_meio_z": 5.5,
   "textos": {
     "redes": "Dezenas de redes, uma ao lado da outra. Ontem eram famílias. Esta ainda balança, e não há vento.",
     "radio": "Um bolero com chiado. Alguém deixou ligado para ninguém ficar sozinho. Pelo visto, adiantou pouco.",

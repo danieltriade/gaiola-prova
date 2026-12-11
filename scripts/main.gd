@@ -5,7 +5,6 @@ extends Control
 
 const RENDER_SIZE := Vector2i(320, 240)
 const DATA_PATH := "res://dados/prova.json"
-const ROOM_MODEL := "res://arte/sala_conves_enfermaria.glb"
 
 var data: Dictionary = {}
 var svp: SubViewport
@@ -16,8 +15,14 @@ var room_id := ""
 var room: Dictionary
 var cams: Array = []  # [{cam: Camera3D, zona: Rect2}]
 var active_cam := -1
-var hammocks: Array[Node3D] = []
-var key_mesh: MeshInstance3D
+var key_mesh: Node3D
+var door_node: Node3D
+var room_markers: Dictionary = {}
+var portas: Array = []
+var exames: Array = []
+var lamp_colors: Array = []
+var flicker_lamp := -1
+var flicker_t := 0.0
 # estado do mundo (sobrevive à troca de sala)
 var dead_enemies := {}
 var has_key := false
@@ -43,6 +48,7 @@ var lbl_help: Label
 var lbl_fps: Label
 var lbl_dead: Label
 var title_t := 0.0
+var linha_do_meio_z := 5.5
 var prompt_t := 0.0
 var show_fps := false
 var t_game := 0.0
@@ -58,6 +64,7 @@ var js_t := 0.0
 
 func _ready() -> void:
 	data = _load_data()
+	linha_do_meio_z = float(data.get("linha_do_meio_z", 5.5))
 	_setup_input()
 	_build_ui()
 	if OS.has_feature("web"):
@@ -219,7 +226,7 @@ func _build_ui() -> void:
 	lbl_help.position = Vector2(24, 96)
 	lbl_help.size = Vector2(640, 400)
 	lbl_help.text = "\n".join([
-		"GAIOLA - sala de prova (som e parte da arte ainda provisórios)",
+		"GAIOLA - sala de prova (ainda sem som)",
 		"",
 		"Andar: WASD ou setas      Correr: Shift",
 		"Examinar, pegar, abrir porta: E, Espaço ou clique",
@@ -311,12 +318,47 @@ func _update_hud() -> void:
 # ---------------------------------------------------------------- salas
 
 func _set_lights(r: Dictionary) -> void:
-	var lc: Color = r["cor_lampada"]
-	RenderingServer.global_shader_parameter_set("g_lamp_pos", r["lampada"])
-	RenderingServer.global_shader_parameter_set("g_lamp_color", Vector4(lc.r, lc.g, lc.b, r["raio_lampada"]))
-	var lc2: Color = r["cor_lampada2"]
-	RenderingServer.global_shader_parameter_set("g_lamp2_pos", r["lampada2"])
-	RenderingServer.global_shader_parameter_set("g_lamp2_color", Vector4(lc2.r, lc2.g, lc2.b, r["raio_lampada2"]))
+	# luzes = vazios luz_* do .glb com extras (cor, forca, raio, sala; holofote com alvo e cone)
+	var points: Array = []
+	var spot: Dictionary = {}
+	flicker_lamp = -1
+	for n in room_markers:
+		if not (n as String).begins_with("luz_"):
+			continue
+		var node: Node3D = room_markers[n]
+		var ex: Dictionary = node.get_meta("extras", {})
+		if String(ex.get("sala", "")) not in r["luzes"]:
+			continue
+		var c: Array = ex.get("cor", [1, 1, 1])
+		var f := float(ex.get("forca", 1.0))
+		var L := {"pos": node.global_position, "cor": Vector4(c[0] * f, c[1] * f, c[2] * f, float(ex.get("raio", 3.0)))}
+		if ex.has("alvo"):
+			var al: Array = ex["alvo"]
+			L["dir"] = (Vector3(al[0], al[1], al[2]) - node.global_position).normalized()
+			L["cos"] = float(ex.get("cone_cos", 0.97))
+			spot = L
+		else:
+			if ex.get("pisca", false):
+				flicker_lamp = points.size()
+			points.append(L)
+	var names := ["g_lamp", "g_lamp2", "g_lamp3"]
+	lamp_colors.clear()
+	for i in 3:
+		if i < points.size():
+			RenderingServer.global_shader_parameter_set(names[i] + "_pos", points[i]["pos"])
+			RenderingServer.global_shader_parameter_set(names[i] + "_color", points[i]["cor"])
+			lamp_colors.append(points[i]["cor"])
+		else:
+			RenderingServer.global_shader_parameter_set(names[i] + "_pos", Vector3(0, -50, 0))
+			RenderingServer.global_shader_parameter_set(names[i] + "_color", Vector4(0, 0, 0, 1))
+			lamp_colors.append(Vector4(0, 0, 0, 1))
+	if spot.is_empty():
+		RenderingServer.global_shader_parameter_set("g_spot_color", Vector4(0, 0, 0, 1))
+	else:
+		RenderingServer.global_shader_parameter_set("g_spot_pos", spot["pos"])
+		RenderingServer.global_shader_parameter_set("g_spot_color", spot["cor"])
+		var d: Vector3 = spot["dir"]
+		RenderingServer.global_shader_parameter_set("g_spot_dir", Vector4(d.x, d.y, d.z, spot["cos"]))
 	var amb: Color = r["ambiente"]
 	RenderingServer.global_shader_parameter_set("g_ambient", Vector4(amb.r, amb.g, amb.b, 1))
 	var fc: Color = r["neblina"]
@@ -337,22 +379,30 @@ func _load_room(id: String, at: Vector3, yaw: float) -> void:
 	_build_room(room_node, room)
 	room_node.add_child(player)
 	if at == Vector3.INF:
-		player.teleport(room["inicio"], room["inicio_yaw"])
+		if room.has("inicio_no"):
+			var sp: Node3D = room_markers[room["inicio_no"]]
+			var ol: Array = (sp.get_meta("extras", {}) as Dictionary).get("olhar_para", [0, 0, 1])
+			player.teleport(sp.global_position, Player.yaw_of(Vector3(ol[0], 0, ol[2])))
+		else:
+			player.teleport(room["inicio"], Player.yaw_of(room["inicio_olhar"]))
 	else:
 		player.teleport(at, yaw)
 	for ed in room["inimigos"]:
+		var sp: Node3D = room_markers[ed["no"]]
+		var ex: Dictionary = sp.get_meta("extras", {})
 		var en := Enemy.new()
 		en.enemy_id = ed["id"]
 		en.player = player
 		en.cfg = data.get("afogado", {})
 		en.killed.connect(func(eid: String): dead_enemies[eid] = true)
 		room_node.add_child(en)
-		en.global_position = ed["pos"]
-		en.rotation.y = ed["yaw"]
+		en.global_position = sp.global_position
+		# o modelo olha para +Z e o jogo usa -Z: yaw do jogo = yaw do .glb - 180 graus
+		en.rotation.y = deg_to_rad(float(ex.get("yaw_graus", 180.0))) - PI
 		en.reset_physics_interpolation()
 		if dead_enemies.has(ed["id"]):
 			en.set_dead_pose()
-		elif ed.get("comeca", "") == "caido" and not enemy_awake:
+		elif ex.get("animacao", "") == "caido" and not enemy_awake:
 			en.start_lying()
 		else:
 			en.state = "perseguir"
@@ -361,12 +411,6 @@ func _load_room(id: String, at: Vector3, yaw: float) -> void:
 	_update_camera(false)
 	lbl_title.text = room["nome"]
 	title_t = 2.5
-
-
-func _static_box(parent: Node3D, pos: Vector3, size: Vector3, tex: String, tile := 1.0, collide := true, layer := 1) -> void:
-	Ps1.box(parent, pos, size, tex, Color.WHITE, tile)
-	if collide:
-		_collider(parent, pos, size, layer)
 
 
 func _collider(parent: Node3D, pos: Vector3, size: Vector3, layer := 1) -> void:
@@ -382,87 +426,56 @@ func _collider(parent: Node3D, pos: Vector3, size: Vector3, layer := 1) -> void:
 
 
 func _build_room(parent: Node3D, r: Dictionary) -> void:
-	var sz: Vector3 = r["tamanho"]
-	var hx := sz.x * 0.5
-	var hz := sz.z * 0.5
-	var t := 0.4
-	_static_box(parent, Vector3(0, -0.1, 0), Vector3(sz.x, 0.2, sz.z), r["piso"], 1.5)
-	_static_box(parent, Vector3(0, sz.y + 0.1, 0), Vector3(sz.x, 0.2, sz.z), r["teto"], 1.5, false)
-	_static_box(parent, Vector3(hx + t * 0.5, sz.y * 0.5, 0), Vector3(t, sz.y, sz.z + 2 * t), r["parede"], 1.6)
-	_static_box(parent, Vector3(-hx - t * 0.5, sz.y * 0.5, 0), Vector3(t, sz.y, sz.z + 2 * t), r["parede"], 1.6)
-	_static_box(parent, Vector3(0, sz.y * 0.5, hz + t * 0.5), Vector3(sz.x, sz.y, t), r["parede"], 1.6)
-	_static_box(parent, Vector3(0, sz.y * 0.5, -hz - t * 0.5), Vector3(sz.x, sz.y, t), r["parede"], 1.6)
-	for b in r["blocos"]:
-		var tex: String = b["tex"]
-		_static_box(parent, b["pos"], b["tam"], tex, (b["tam"] as Vector3).x if tex == "caixa" else 1.0)
-	for b in r["enfeites"]:
-		Ps1.box(parent, b["pos"], b["tam"], b["tex"], b.get("cor", Color.WHITE), (b["tam"] as Vector3).x, b.get("emissivo", 0.0))
-	# lodo: manchas no chão da escotilha até debaixo das redes
-	for p in r["lodo"]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = Ps1.box_mesh(Vector3(0.7, 0.01, 0.55), 0.7)
-		mi.material_override = Ps1.mat("lodo")
-		mi.position = (p as Vector3) + Vector3(0, 0.006, 0)
-		mi.rotation.y = 0.7
-		parent.add_child(mi)
-	# redes: tiras penduradas no eixo Z, dos dois lados do corredor central
-	hammocks.clear()
-	var idx := 0
-	for row in r["fileiras_redes"]:
-		var x0: float = row["x0"]
-		var x1: float = row["x1"]
-		var n := maxi(1, int(round((x1 - x0) / 0.62)) + 1)
-		for side in [-1, 1]:
-			for i in n:
-				var x := lerpf(x0, x1, float(i) / max(n - 1, 1))
-				var hk := Node3D.new()
-				hk.position = Vector3(x, 1.85, side * 1.95)
-				parent.add_child(hk)
-				var mi := MeshInstance3D.new()
-				mi.mesh = Ps1.hammock_mesh(2.2, 0.62, 0.75)
-				mi.material_override = Ps1.mat("rede", Color.WHITE, 0.0, true)
-				hk.add_child(mi)
-				if idx in row.get("vultos", []):
-					Ps1.box(hk, Vector3(0, -0.62, 0.1), Vector3(0.42, 0.28, 1.5), "lona", Color.WHITE, 0.6)
-				hk.set_meta("fase", randf() * TAU)
-				hammocks.append(hk)
-				idx += 1
-				# cordas até o teto
-				for zz in [-1.1, 1.1]:
-					Ps1.box(hk, Vector3(0, 0.25, zz), Vector3(0.02, 0.5, 0.02), "liso", Color(0.4, 0.33, 0.24))
-			# colisão da fileira só para a protagonista (o afogado atravessa as redes)
-			_collider(parent, Vector3((x0 + x1) * 0.5, 1.0, side * 2.0), Vector3(x1 - x0 + 0.62, 1.2, 2.2), 8)
-	# chave na mala
-	key_mesh = null
-	if r.has("chave") and not key_taken:
-		key_mesh = Ps1.box(parent, r["chave"], Vector3(0.14, 0.03, 0.05), "liso", Color(0.75, 0.65, 0.35), 1.0, 0.6)
-	# lâmpadas (só visual; a luz é global)
-	for lk in ["lampada", "lampada2"]:
-		var lp: Vector3 = r[lk]
-		if lp.y < 0:
-			continue
-		Ps1.box(parent, lp + Vector3(0, 0.2, 0), Vector3(0.02, 0.3, 0.02), "liso", Color(0.1, 0.1, 0.1))
-		Ps1.box(parent, lp, Vector3(0.14, 0.12, 0.14), "liso", r["cor_" + lk], 1.0, 1.0)
-	# portas
-	for d in r["portas"]:
-		var dn := Node3D.new()
-		dn.position = d["pos"]
-		dn.rotation.y = d["yaw"]
-		parent.add_child(dn)
-		Ps1.box(dn, Vector3(0, 1.0, -0.03), Vector3(1.0, 2.0, 0.06), "porta", Color(0.55, 0.75, 0.6), 1.0)
-		Ps1.box(dn, Vector3(0, 2.07, -0.05), Vector3(1.2, 0.14, 0.1), "metal_escuro", Color.WHITE, 1.0)
-		Ps1.box(dn, Vector3(-0.57, 1.0, -0.05), Vector3(0.1, 2.1, 0.1), "metal_escuro", Color.WHITE, 1.0)
-		Ps1.box(dn, Vector3(0.57, 1.0, -0.05), Vector3(0.1, 2.1, 0.1), "metal_escuro", Color.WHITE, 1.0)
-	# câmeras fixas
+	var m := Ps1.load_model(Rooms.MODELO, [])
+	if m.is_empty():
+		push_error("sem " + Rooms.MODELO)
+		return
+	var inst: Node3D = m["model"]
+	(m["root"] as Node3D).remove_child(inst)
+	parent.add_child(inst)  # a sala fica nas coordenadas do .glb, sem girar
+	room_markers.clear()
+	for n in inst.get_children():
+		room_markers[String(n.name)] = n
+	# chão (o piso do .glb não tem colisão)
+	_collider(parent, Vector3(0.5, -0.1, 7.0), Vector3(12, 0.2, 18))
+	for c in r["colisao"]:
+		var h := float(c[4])
+		_collider(parent, Vector3((c[0] + c[2]) * 0.5, h * 0.5, (c[1] + c[3]) * 0.5), Vector3(c[2] - c[0], h, c[3] - c[1]), int(c[5]))
+	# chave, porta e cadeado
+	key_mesh = room_markers.get("chave_camarote")
+	if key_mesh:
+		key_mesh.visible = not key_taken
+	door_node = room_markers.get("porta_enfermaria")
+	var padlock: Node3D = room_markers.get("cadeado")
+	if padlock:
+		padlock.visible = not door_unlocked
+	if door_node:
+		door_node.rotation.y = deg_to_rad(68.0) if (r["porta_aberta"] or door_unlocked) else 0.0
+	# porta (gatilho do .glb ou posição fixa)
+	portas.clear()
+	var pd: Dictionary = (r["porta"] as Dictionary).duplicate()
+	if pd.has("no"):
+		var g: Node3D = room_markers[pd["no"]]
+		pd["pos"] = g.global_position
+		pd["raio"] = float((g.get_meta("extras", {}) as Dictionary).get("raio", 0.8))
+	pd["chegada_yaw"] = Player.yaw_of(pd["chegada_olhar"])
+	portas.append(pd)
+	# pontos de exame exam_* (raio nos extras)
+	exames.clear()
+	for id in r["exames"]:
+		var e: Node3D = room_markers.get("exam_" + String(id))
+		if e:
+			exames.append({"id": id, "pos": e.global_position, "raio": float((e.get_meta("extras", {}) as Dictionary).get("raio", 0.9))})
+	# câmeras fixas: gatilho_* (caixa_xz = [x0, z0, x1, z1]) ou uma câmera só
 	cams.clear()
-	for c in r["cameras"]:
-		var cam := Camera3D.new()
-		cam.fov = c["fov"]
-		cam.near = 0.05
-		cam.far = 30.0
-		parent.add_child(cam)
-		cam.look_at_from_position(c["pos"], c["alvo"])
-		cams.append({"cam": cam, "zona": c["zona"]})
+	if r.get("cameras_por_gatilho", false):
+		for gname in ["gatilho_c1", "gatilho_c2", "gatilho_c3"]:
+			var g: Node3D = room_markers[gname]
+			var ex: Dictionary = g.get_meta("extras", {})
+			var cx: Array = ex["caixa_xz"]
+			cams.append({"cam": room_markers[ex["camera"]], "zona": Rect2(cx[0], cx[1], cx[2] - cx[0], cx[3] - cx[1])})
+	else:
+		cams.append({"cam": room_markers[r["camera_fixa"]], "zona": Rect2(-100, -100, 200, 200)})
 
 
 func _update_camera(keep_dir := true) -> void:
@@ -518,9 +531,24 @@ func _use_door(d: Dictionary) -> void:
 			_show_text(_txt("porta_trancada"))
 			return
 		door_unlocked = true
-		_show_text(_txt("porta_abre"), func(): _go_through(d))
+		_show_text(_txt("porta_abre"), func(): _open_door_then(d))
 		return
 	_go_through(d)
+
+
+## Destranca: o cadeado some e a porta gira 68 graus para dentro da enfermaria.
+func _open_door_then(d: Dictionary) -> void:
+	var padlock: Node3D = room_markers.get("cadeado")
+	if padlock:
+		padlock.visible = false
+	if door_node:
+		transitioning = true
+		player.set_physics_process(false)
+		var tw := create_tween()
+		tw.tween_property(door_node, "rotation:y", deg_to_rad(68.0), 0.7).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func(): _go_through(d))
+	else:
+		_go_through(d)
 
 
 func _go_through(d: Dictionary) -> void:
@@ -581,9 +609,15 @@ func _process(delta: float) -> void:
 	title_t -= delta
 	lbl_title.visible = title_t > 0
 	red.color.a = maxf(red.color.a - delta * 1.2, 0.0)
-	# redes balançam com o motor
-	for hk in hammocks:
-		hk.rotation.z = sin(t_game * 1.3 + float(hk.get_meta("fase"))) * 0.06
+	# tubo 3 pisca (extras pisca: true)
+	if flicker_lamp >= 0:
+		flicker_t -= delta
+		if flicker_t <= 0.0:
+			var off := randf() < 0.25
+			flicker_t = randf_range(0.04, 0.12) if off else randf_range(0.3, 2.5)
+			var c: Vector4 = lamp_colors[flicker_lamp]
+			var k := 0.25 if off else 1.0
+			RenderingServer.global_shader_parameter_set(["g_lamp", "g_lamp2", "g_lamp3"][flicker_lamp] + "_color", Vector4(c.x * k, c.y * k, c.z * k, c.w))
 	if player.dead:
 		if Input.is_action_just_pressed("recomecar"):
 			_start_game()
@@ -600,18 +634,18 @@ func _process(delta: float) -> void:
 			_close_text()
 	elif not transitioning:
 		_update_camera()
-		if room_id == "sala1" and not enemy_awake and player.global_position.x > float(data.get("linha_do_meio_x", 0.0)):
+		if room_id == "sala1" and not enemy_awake and player.global_position.z > linha_do_meio_z:
 			_wake_enemy()
 		near_door = {}
 		near_exam = {}
 		if not player.grabbed and not player.aiming:
 			var best := 99.0
-			for d in room["portas"]:
+			for d in portas:
 				var to_d: Vector3 = (d["pos"] as Vector3) - player.global_position
 				to_d.y = 0
-				if to_d.length() < 1.4 and player.facing().angle_to(to_d) < deg_to_rad(70):
+				if to_d.length() < float(d["raio"]) + 0.3 and (to_d.length() < 0.4 or player.facing().angle_to(to_d) < deg_to_rad(70)):
 					near_door = d
-			for ex in room["examinaveis"]:
+			for ex in exames:
 				var to_e: Vector3 = (ex["pos"] as Vector3) - player.global_position
 				to_e.y = 0
 				var dist := to_e.length()
@@ -661,6 +695,8 @@ func _js_bridge(delta: float) -> void:
 					lbl_fps.visible = show_fps
 				"ps1":
 					RenderingServer.global_shader_parameter_set("g_ps1", float(kv[1]))
+				"linha":
+					linha_do_meio_z = float(kv[1])
 				"titulo":
 					title_t = 0.0
 				"vida":

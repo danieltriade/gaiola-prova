@@ -49,6 +49,26 @@ g_lamp2_color={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 1)
 }
+g_lamp3_pos={
+"type": "vec3",
+"value": Vector3(0, -50, 0)
+}
+g_lamp3_color={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+g_spot_pos={
+"type": "vec3",
+"value": Vector3(0, -50, 0)
+}
+g_spot_color={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+g_spot_dir={
+"type": "vec4",
+"value": Vector4(0, -1, 0, 0.97)
+}
 g_player_pos={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
