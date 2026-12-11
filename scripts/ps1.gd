@@ -6,13 +6,33 @@ extends RefCounted
 const SHADER := preload("res://shaders/ps1.gdshader")
 
 static var _tex_cache := {}
-static var _shader_2f: Shader
+static var _contato: Dictionary = {}  # sombra_contato.glb do Diretor de Arte (malha + material)
+static var _shader_var := {}  # variantes do shader PS1: "2f", "blend", "2f_blend"
 static var nitido := false  # modo nítido (?nitido ou F5): 480x360, tremor suave, sombra suave
 static var _soft_mat: StandardMaterial3D
 
 
-## Sombra sob o personagem: disco duro (padrão) e mancha suave (modo nítido).
+## Sombra sob o personagem. Com arte/sombra_contato.glb (rodada 2 do cenário): a sombra
+## de contato translúcida do Diretor de Arte nos dois modos. Sem ela: disco duro (padrão)
+## e mancha suave (modo nítido).
 static func blob_shadow(parent: Node3D, r: float) -> void:
+	if _contato.is_empty() and ResourceLoader.exists("res://arte/sombra_contato.glb"):
+		var m := load_model("res://arte/sombra_contato.glb", [])
+		var mis: Array = (m["model"] as Node).find_children("*", "MeshInstance3D", true, false)
+		if mis.size() > 0:
+			var src: MeshInstance3D = mis[0]
+			_contato = {"mesh": src.mesh, "mat": src.get_surface_override_material(0)}
+		(m["root"] as Node).free()
+	if not _contato.is_empty():
+		var c := MeshInstance3D.new()
+		c.name = "SombraContato"
+		c.mesh = _contato["mesh"]
+		c.material_override = _contato["mat"]
+		c.scale = Vector3.ONE * (r / 0.36)
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.add_to_group("sombra_contato")
+		parent.add_child(c)
+		return
 	var hard := MeshInstance3D.new()
 	hard.mesh = cylinder_mesh(r, 0.01, 8)
 	hard.material_override = mat("liso", Color(0, 0, 0), 1.0)
@@ -56,19 +76,34 @@ static func mat(tex_name: String, tint := Color.WHITE, emissive := 0.0, two_side
 
 
 ## Material PS1 com uma textura qualquer (ex.: a que vem no .glb).
-static func mat_tex(tex: Texture2D, tint := Color.WHITE, emissive := 0.0, two_sided := false) -> ShaderMaterial:
+## blend = material BLEND do .glb (sombra de contato): alfa de verdade, sem escrever profundidade.
+static func mat_tex(tex: Texture2D, tint := Color.WHITE, emissive := 0.0, two_sided := false, blend := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	if two_sided:
-		if _shader_2f == null:
-			_shader_2f = Shader.new()
-			_shader_2f.code = SHADER.code.replace("cull_back", "cull_disabled")
-		m.shader = _shader_2f
-	else:
-		m.shader = SHADER
+	m.shader = _variant(two_sided, blend)
 	m.set_shader_parameter("tex", tex if tex else texture("liso"))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("emissive", emissive)
+	if blend:
+		m.render_priority = 1  # depois dos opacos
 	return m
+
+
+static func _variant(two_sided: bool, blend: bool) -> Shader:
+	if not two_sided and not blend:
+		return SHADER
+	var key := ("2f_" if two_sided else "") + ("blend" if blend else "")
+	if not _shader_var.has(key):
+		var code := SHADER.code
+		if two_sided:
+			code = code.replace("cull_back", "cull_disabled")
+		if blend:
+			code = code.replace("depth_draw_opaque", "blend_mix, depth_draw_never")
+			code = code.replace("const float ALPHA_CUT = 0.5;", "const float ALPHA_CUT = 0.02;")
+			code = code.replace("// ALPHA_OUT", "ALPHA = t.a;")
+		var sh := Shader.new()
+		sh.code = code
+		_shader_var[key] = sh
+	return _shader_var[key]
 
 
 ## Carrega um .glb do Diretor de Arte e troca os materiais pelo material PS1.
@@ -90,7 +125,9 @@ static func load_model(path: String, loops: Array) -> Dictionary:
 			var tint := Color.WHITE
 			var two := false
 			var emi := 0.0
+			var blend := false
 			if src is BaseMaterial3D:
+				blend = (src as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
 				tex = (src as BaseMaterial3D).albedo_texture
 				tint = (src as BaseMaterial3D).albedo_color
 				two = (src as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED
@@ -98,7 +135,7 @@ static func load_model(path: String, loops: Array) -> Dictionary:
 				var ex: Variant = src.get_meta("extras")
 				if ex is Dictionary and (ex as Dictionary).get("emissivo", 0) == 1:
 					emi = 1.0
-			var m := mat_tex(tex, tint, emi, two)
+			var m := mat_tex(tex, tint, emi, two, blend)
 			if src:
 				m.set_meta("nome", src.resource_name)
 			mi.set_surface_override_material(i, m)

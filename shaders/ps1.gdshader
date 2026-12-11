@@ -31,6 +31,8 @@ varying vec3 v_light;
 varying float v_fog;
 varying vec3 v_aff;
 
+// variante translúcida (material BLEND do .glb): ver Ps1.mat_tex
+const float ALPHA_CUT = 0.5;
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 void vertex() {
@@ -56,6 +58,9 @@ void vertex() {
 	float facing = max(dot(wn, P / dp), 0.0);
 	float fl = g_flash * facing * clamp(1.0 - dp / 7.0, 0.0, 1.0);
 	vec3 light = g_ambient.rgb + g_lamp_color.rgb * lamp + g_lamp2_color.rgb * lamp2 + g_lamp3_color.rgb * lamp3 + g_spot_color.rgb * spot + vec3(1.8, 1.4, 0.8) * fl;
+	// luz pintada do Diretor de Arte (COLOR_0, cinza): multiplica a luz dinâmica.
+	// Malha sem cor de vértice (personagens) chega com COLOR = 1.
+	light *= COLOR.rgb;
 	v_light = mix(light, vec3(1.2), emissive) + vec3(hit_flash);
 	vec4 vpos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	v_fog = clamp((-vpos.z - g_fog_range.x) / max(g_fog_range.y - g_fog_range.x, 0.01), 0.0, 1.0);
@@ -75,7 +80,7 @@ void fragment() {
 	// recorte: alfa baixo ou magenta (convenção do Diretor de Arte para vazado)
 	bool magenta = t0.r > 0.6 && t0.b > 0.6 && t0.g < 0.35 && t0.r - t0.g > 0.45;
 	vec4 t = t0 * tint;
-	if (t.a < 0.5 || magenta) {
+	if (t.a < ALPHA_CUT || magenta) {
 		discard;
 	}
 	// como o gabarito: cor da textura (sRGB) x luz, neblina e 15 bits com dither.
@@ -89,4 +94,5 @@ void fragment() {
 	}
 	vec3 c = clamp(s, 0.0, 1.0);
 	ALBEDO = c;
+	// ALPHA_OUT
 }

@@ -26,9 +26,9 @@ var room_markers: Dictionary = {}
 var portas: Array = []
 var exames: Array = []
 var lamp_colors: Array = []
-var flicker_lamp := -1
-var flicker_t := 0.0
-var flicker_k := 1.0
+var piscas: Array = []  # luzes com extras pisca: {slot, chama, t, k}; tubo apaga, lampião oscila
+var lampiao: Node3D  # balança em pêndulo (extras do nó lampiao); a luz_lampiao vai junto
+var lampiao_cfg := {}
 # estado do mundo (sobrevive à troca de sala)
 var dead_enemies := {}
 var has_key := false
@@ -366,7 +366,9 @@ func _set_lights(r: Dictionary) -> void:
 	# luzes = vazios luz_* do .glb com extras (cor, forca, raio, sala; holofote com alvo e cone)
 	var points: Array = []
 	var spot: Dictionary = {}
-	flicker_lamp = -1
+	piscas.clear()
+	if lampiao_cfg.has("slot"):
+		lampiao_cfg.erase("slot")
 	for n in room_markers:
 		if not (n as String).begins_with("luz_"):
 			continue
@@ -383,8 +385,12 @@ func _set_lights(r: Dictionary) -> void:
 			L["cos"] = float(ex.get("cone_cos", 0.97))
 			spot = L
 		else:
-			if ex.get("pisca", false):
-				flicker_lamp = points.size()
+			if points.size() < 3:
+				if ex.get("pisca", false):
+					piscas.append({"slot": points.size(), "chama": (n as String).contains("lampiao"), "t": 0.0, "k": 1.0})
+				if lampiao and String(lampiao_cfg.get("luz", "")) == n:
+					lampiao_cfg["slot"] = points.size()
+					lampiao_cfg["offset"] = node.global_position - lampiao.global_position
 			points.append(L)
 	var names := ["g_lamp", "g_lamp2", "g_lamp3"]
 	lamp_colors.clear()
@@ -484,6 +490,12 @@ func _build_room(parent: Node3D, r: Dictionary) -> void:
 		room_markers[String(n.name)] = n
 	# redes rede_0..7: pivô no gancho, balanço em seno pelo extras (nota de arte, seção 7)
 	redes.clear()
+	lampiao = room_markers.get("lampiao")
+	lampiao_cfg = {}
+	if lampiao:
+		var lx: Dictionary = lampiao.get_meta("extras", {})
+		lampiao_cfg = {"amp": deg_to_rad(float(lx.get("balanco_amplitude_graus", 3.0))),
+			"per": maxf(float(lx.get("balanco_periodo_s", 4.2)), 0.5), "luz": String(lx.get("luz", "luz_lampiao"))}
 	for n in inst.get_children():
 		if String(n.name).begins_with("rede_"):
 			var ex: Dictionary = n.get_meta("extras", {})
@@ -744,16 +756,28 @@ func _process(delta: float) -> void:
 		var k: float = calm if (r["afogado"] and enemy_awake) else 1.0
 		r["k"] = move_toward(float(r.get("k", 1.0)), k, delta * 0.15)
 		(r["no"] as Node3D).rotation.z = float(r["amp"]) * float(r["k"]) * sin(TAU * (t_game / float(r["per"]) + float(r["fase"])))
-	# tubo 3 pisca (extras pisca: true)
-	if flicker_lamp >= 0:
-		flicker_t -= delta
-		if flicker_t <= 0.0:
-			var off := randf() < 0.25
-			flicker_t = randf_range(0.04, 0.12) if off else randf_range(0.3, 2.5)
-			var c: Vector4 = lamp_colors[flicker_lamp]
-			var k := 0.25 if off else 1.0
-			flicker_k = k
-			RenderingServer.global_shader_parameter_set(["g_lamp", "g_lamp2", "g_lamp3"][flicker_lamp] + "_color", Vector4(c.x * k, c.y * k, c.z * k, c.w))
+	# lampião: pêndulo em x e z (elipse, fase de 1/4 entre os eixos); a luz vai junto
+	if lampiao and is_instance_valid(lampiao) and not lampiao_cfg.is_empty():
+		var a := TAU * t_game / float(lampiao_cfg["per"])
+		lampiao.rotation = Vector3(float(lampiao_cfg["amp"]) * sin(a), 0.0, float(lampiao_cfg["amp"]) * 0.6 * cos(a))
+		if lampiao_cfg.has("slot"):
+			var lp: Vector3 = lampiao.global_position + lampiao.global_basis * (lampiao_cfg["offset"] as Vector3)
+			RenderingServer.global_shader_parameter_set(["g_lamp", "g_lamp2", "g_lamp3"][int(lampiao_cfg["slot"])] + "_pos", lp)
+	# luzes que piscam (extras pisca: true): tubo apaga de vez em quando, chama do lampião tremula
+	for pz in piscas:
+		pz["t"] = float(pz["t"]) - delta
+		if float(pz["t"]) <= 0.0:
+			var k := 1.0
+			if pz["chama"]:
+				pz["t"] = randf_range(0.06, 0.16)
+				k = randf_range(0.82, 1.05)
+			else:
+				var off := randf() < 0.25
+				pz["t"] = randf_range(0.04, 0.12) if off else randf_range(0.3, 2.5)
+				k = 0.25 if off else 1.0
+			pz["k"] = k
+			var c: Vector4 = lamp_colors[int(pz["slot"])]
+			RenderingServer.global_shader_parameter_set(["g_lamp", "g_lamp2", "g_lamp3"][int(pz["slot"])] + "_color", Vector4(c.x * k, c.y * k, c.z * k, c.w))
 	if Input.is_action_just_pressed("nitido"):
 		_set_nitido(not Ps1.nitido)
 		_prompt("Imagem nítida: " + ("ligada" if Ps1.nitido else "desligada"), 1.5)
