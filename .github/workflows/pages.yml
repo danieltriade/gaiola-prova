@@ -33,9 +33,10 @@ jobs:
           mkdir -p "$T"
           unzip -j -q t.tpz templates/web_nothreads_release.zip templates/web_nothreads_debug.zip templates/version.txt -d "$T"
           rm -f t.tpz godot.zip
-      - name: Importar e exportar para web
+      - name: Importar (2 passadas, para as texturas extraídas dos .glb) e exportar para web
         run: |
-          "$RUNNER_TEMP/godot" --headless --editor --quit --path . || true
+          "$RUNNER_TEMP/godot" --headless --import --path . || true
+          "$RUNNER_TEMP/godot" --headless --import --path . || true
           mkdir -p build/web
           "$RUNNER_TEMP/godot" --headless --path . --export-release "Web" build/web/index.html
           test -s build/web/index.wasm && test -s build/web/index.pck
