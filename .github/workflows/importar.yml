@@ -1,0 +1,39 @@
+name: Importar pacote de código (temporário)
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: URL temporária do pacote
+        required: true
+      sha256:
+        description: SHA-256 esperado
+        required: true
+      mensagem:
+        description: Mensagem do commit
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar, conferir e commitar
+        env:
+          PACOTE_URL: ${{ inputs.url }}
+          PACOTE_SHA: ${{ inputs.sha256 }}
+          MSG: ${{ inputs.mensagem }}
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/p.tgz" "$PACOTE_URL"
+          echo "$PACOTE_SHA  $RUNNER_TEMP/p.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/p.tgz" -C .
+          git config user.name "danieltriade"
+          git config user.email "346521101+danieltriade@users.noreply.github.com"
+          git add -A -- . ':!.github'
+          git status --short
+          printf '%s\n\nCo-Authored-By: Volund OS <287815646+volundos[bot]@users.noreply.github.com>\n' "$MSG" > "$RUNNER_TEMP/msg.txt"
+          git commit -F "$RUNNER_TEMP/msg.txt"
+          git push origin HEAD:main
