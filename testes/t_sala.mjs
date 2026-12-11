@@ -75,7 +75,8 @@ try {
   await P.shot(out + '/04b_afogado_de_perto.png');
   // agarrão
   await P.cmd('vida:100;tp:0,2.0,3.14;inimigo:0,3.3,0'); await sleep(300);
-  await P.cmd('congelar:0'); await sleep(2600);
+  await P.cmd('congelar:0');
+  await P.waitFor('window.gaiolaState && window.gaiolaState.agarrada', 6000).catch(() => {}); await sleep(400);
   s = await P.state();
   await P.shot(out + '/05_agarrao.png');
   ok('afogado agarra (mordida + dano continuo)', s.hp <= 80, { hp: s.hp, agarrada: s.agarrada, inimigo: s.inimigo_estado });
@@ -87,7 +88,7 @@ try {
   ok('solta do agarrao', !s.agarrada && s.hp > 0, { hp: s.hp, agarrada: s.agarrada, inimigo: s.inimigo_estado });
   // 2 tiros na cabeça matam
   await P.cmd('congelar:1'); await P.waitFor('window.gaiolaState && !window.gaiolaState.agarrada', 6000).catch(() => {});
-  await P.cmd('vida:100;tp:0,3.6,3.14;inimigo:0,6.8,0'); await sleep(700);
+  await P.cmd('vida:100;tp:0,3.6,3.14;inimigo:0,5.9,0'); await sleep(700);  // cabeça só de perto (até 3 m)
   await P.down('KeyK'); await sleep(300); await P.down('KeyW'); await sleep(300);
   s = await P.state();
   ok('mira automatica e mira alta', s.mirando && s.mira === 2 && Math.abs(Math.abs(s.yaw) - 3.14) < 0.4, { yaw: s.yaw, mira: s.mira });

@@ -15,12 +15,10 @@ signal grab_changed(on: bool)
 const MODEL := "res://arte/enfermeira.glb"
 const BACK := 1.0
 const TURN := 2.8
-const TURN_AIM := 2.0
+const TURN_AIM := 1.5  # rad/s girando no lugar enquanto mira
 const QUICK_TURN_TIME := 0.35
 const AIM_HEIGHTS := [0.5, 1.1, 1.6]  # pernas, corpo, cabeça (altura do ponto mirado no alvo)
 const AIM_PARTS := ["pernas", "corpo", "cabeça"]
-const AIM_MOUSE_STEP := 45.0  # pixels de mouse para subir ou descer um nível
-const AIM_MOUSE_TURN := 0.004  # radianos por pixel
 
 var cfg: Dictionary = {}
 var walk := 2.0
@@ -34,17 +32,14 @@ var cylinder := 6
 var cylinder_max := 6
 var reserve := 0
 var aiming := false
+var aim_drawn := false  # já tocou o sacar nesta mira
 var aim_level := 1  # 0 pernas, 1 corpo, 2 cabeça
 var aim_target: Node3D  # inimigo travado pela mira automática
 var aim_pitch := 0.0
-var mouse_dx := 0.0
-var mouse_dy := 0.0
 var blend: AimBlend
-var aim_clock := 0.0
 var release_t := 0.0  # soltar do agarrão: recua 0,6 m em 0,73 s
 const RELEASE_TIME := 0.73
 const RELEASE_DIST := 0.6
-const AIM_AMOUNT := [-0.7, 0.0, 1.0]  # pernas, corpo, cabeça -> mistura baixo/parada/alto
 var dead := false
 var grabbed := false
 var grab_t := 0.0
@@ -129,10 +124,9 @@ func _ready() -> void:
 
 ## Chamado pela raiz (a protagonista fica dentro do SubViewport, que não recebe
 ## o mouse direto).
-func mouse_moved(rel: Vector2) -> void:
-	if aiming:
-		mouse_dx += rel.x
-		mouse_dy += rel.y
+## O mouse não mexe a mira (como no original): só os botões.
+func mouse_moved(_rel: Vector2) -> void:
+	pass
 
 
 func _process(delta: float) -> void:
@@ -140,11 +134,8 @@ func _process(delta: float) -> void:
 		if blend:
 			blend.restore()
 		anim.advance(delta)
-		aim_clock += delta
-		if anim.current_animation == "mirar_parada":
-			aim_clock = anim.current_animation_position
 		if blend:
-			blend.apply(aim_clock)
+			blend.apply(delta)
 
 
 func _play(a: String, speed := 1.0) -> void:
@@ -296,12 +287,11 @@ func _physics_process(delta: float) -> void:
 	var want_aim := Input.is_action_pressed("mirar")
 	if want_aim and not aiming and stagger <= 0.0:
 		aim_level = 1
-		mouse_dx = 0.0
-		mouse_dy = 0.0
 		_auto_target()
 	aiming = want_aim and stagger <= 0.0 and quick_turn <= 0.0
 	if not aiming:
 		aim_target = null
+		aim_drawn = false
 	if Input.is_action_just_pressed("recarregar"):
 		_reload()
 	var vel := Vector3.ZERO
@@ -317,33 +307,19 @@ func _physics_process(delta: float) -> void:
 		quick_turn -= delta
 		rotation.y += PI * delta / QUICK_TURN_TIME
 	elif aiming:
-		# altura: W/S ou mouse para cima/baixo, um nível por vez (fica onde parou)
-		if Input.is_action_just_pressed("mv_frente"):
-			aim_level = mini(aim_level + 1, 2)
-		if Input.is_action_just_pressed("mv_tras"):
-			aim_level = maxi(aim_level - 1, 0)
-		if mouse_dy <= -AIM_MOUSE_STEP:
-			aim_level = mini(aim_level + 1, 2)
-			mouse_dy = 0.0
-		elif mouse_dy >= AIM_MOUSE_STEP:
-			aim_level = maxi(aim_level - 1, 0)
-			mouse_dy = 0.0
-		# giro: A/D ou mouse para os lados; girar solta a trava do alvo
-		# mouse: zona morta de 30 px para o tremor lateral ao subir/descer não girar
-		var mturn := 0.0
-		if absf(mouse_dx) > 30.0:
-			mturn = (mouse_dx - signf(mouse_dx) * 30.0) * AIM_MOUSE_TURN
-			mouse_dx = signf(mouse_dx) * 30.0
-		mouse_dx = move_toward(mouse_dx, 0.0, 40.0 * delta)
-		mouse_dy = move_toward(mouse_dy, 0.0, 30.0 * delta)
-		var turn := -v.x * TURN_AIM * delta - mturn
+		# altura: só enquanto W/S (ou setas) estão seguradas; soltou, volta ao meio
+		var up := Input.is_action_pressed("mv_frente")
+		var dn := Input.is_action_pressed("mv_tras")
+		aim_level = 2 if (up and not dn) else (0 if (dn and not up) else 1)
+		# A/D giram devagar no lugar; girar solta o alvo escolhido ao sacar
+		var turn := -v.x * TURN_AIM * delta
 		if absf(turn) > 0.0001:
 			aim_target = null
 			rotation.y += turn
 		elif aim_target and is_instance_valid(aim_target) and aim_target.is_targetable():
 			var dd := aim_target.global_position - global_position
 			dd.y = 0
-			rotation.y = rotate_toward(rotation.y, yaw_of(dd), 6.0 * delta)
+			rotation.y = rotate_toward(rotation.y, yaw_of(dd), 9.0 * delta)
 		else:
 			aim_target = null
 		if Input.is_action_just_pressed("acao") and fire_cd <= 0.0:
@@ -385,8 +361,8 @@ func _animate(delta: float, spd: float, run: bool) -> void:
 		want_pitch = clampf(atan2(p.y - from.y, maxf(hz, 0.5)), -0.6, 0.45)
 	aim_pitch = move_toward(aim_pitch, want_pitch, 2.5 * delta)
 	if blend:
-		blend.amount = move_toward(blend.amount, AIM_AMOUNT[aim_level] if aiming else 0.0, 4.0 * delta)
-		blend.weight = move_toward(blend.weight, 1.0 if aiming else 0.0, 5.0 * delta)
+		blend.level = aim_level
+		blend.weight = move_toward(blend.weight, 1.0 if aiming else 0.0, 6.0 * delta)
 	if anim:
 		if stagger > 0.0 and anim.current_animation in ["levar_dano", "soltar"]:
 			return
@@ -396,7 +372,9 @@ func _animate(delta: float, spd: float, run: bool) -> void:
 			elif anim.current_animation == "mirar" and anim.is_playing():
 				pass
 			elif anim.current_animation != "mirar_parada":
-				_play("mirar" if anim.current_animation not in ["atirar", "mirar"] else "mirar_parada")
+				# sacar uma vez só; depois fica em mirar_parada (antes o sacar repetia em laço)
+				_play("mirar_parada" if aim_drawn else "mirar")
+				aim_drawn = true
 		elif absf(spd) > 0.1:
 			if run and absf(spd) > walk + 0.1:
 				_play("correr", absf(spd) / anim_run)
@@ -438,10 +416,7 @@ func _auto_target() -> void:
 		if dist < best_d and facing().angle_to(d) < deg_to_rad(100):
 			best = e
 			best_d = dist
-	aim_target = best
-	if best:
-		var dd := best.global_position - global_position
-		rotation.y = yaw_of(dd)
+	aim_target = best  # a virada é rápida (9 rad/s), no laço da mira
 
 
 func _fire() -> void:
@@ -461,7 +436,7 @@ func _fire() -> void:
 	var res := get_world_3d().direct_space_state.intersect_ray(q)
 	var hit := false
 	if res and res.collider and res.collider.has_method("hit"):
-		res.collider.hit(aim_level == 2, facing())
+		res.collider.hit(shot_part(res.collider), facing())
 		hit = true
 	if cylinder == 0:
 		_reload()  # recarga instantânea (spec)
@@ -505,3 +480,23 @@ func _steps(delta: float, before: Vector3, run: bool) -> void:
 		step_acc = 0.0
 		var s := Som.inst
 		s.one(s.pick("enf_passo_correr" if correndo else "enf_passo_andar", 4), self, 2.0, 15.0, 0.95, 1.05)
+
+
+## Parte atingida: mira alta só pega a cabeça com o afogado perto
+## (afogado.cabeca_distancia_max_m); longe, a bala pega o corpo.
+func shot_part(target: Node3D) -> String:
+	if aim_level == 0:
+		return "pernas"
+	if aim_level == 2:
+		var d := target.global_position - global_position
+		d.y = 0
+		var near := float((target.get("cfg") as Dictionary).get("cabeca_distancia_max_m", 3.0)) if target.get("cfg") is Dictionary else 3.0
+		return "cabeça" if d.length() <= near else "corpo"
+	return "corpo"
+
+
+## Posição da mão direita no espaço da enfermeira (teste: mãos firmes na mira).
+func hand_local() -> Vector3:
+	if skel == null or skel.find_bone("mao.R") < 0:
+		return Vector3.ZERO
+	return skel.get_bone_global_pose(skel.find_bone("mao.R")).origin

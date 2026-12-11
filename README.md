@@ -49,3 +49,11 @@ Tanque: trás + Shift faz meia-volta. R reinicia a sala a qualquer momento. `?fp
 - Mira: `mirar_baixo`, `mirar_parada` e `mirar_alto` misturadas por peso (`scripts/aim_blend.gd`).
 - Redes `rede_0..7` balançam pelo `extras` do .glb; a do afogado acalma depois que ele levanta.
 - Testes: `testes/t_som.mjs` (12), `t_estados.mjs` (14), `t_mira.mjs` (8), `t_sala.mjs` (35).
+
+## Rodada 7 (mira no esquema clássico, mãos firmes)
+
+- Segurar botão direito, K ou R1/RB: para no lugar, saca e vira para o afogado mais próximo à frente.
+- W/S (ou setas) mira alto/baixo só enquanto seguradas; soltou, volta ao meio. A/D gira devagar no lugar. O mouse não mexe a mira. Sem marcador na tela.
+- Atirar: clique, Espaço, J ou X/A. Dano em `dados/prova.json`: cabeça 2 (mira alta até `cabeca_distancia_max_m` = 3 m; mais longe pega o corpo), corpo 1, pernas 1 (afogado com 4 de vida).
+- Mãos firmes: `scripts/aim_blend.gd` trava todos os ossos na pose do quadro 0 de mirar_baixo/parada/alto (troca em 0,1 s); só a cabeça respira. O balanço vinha do sacar (`mirar`) que se repetia em laço; agora toca uma vez.
+- `t_mira.mjs` (15) mede a mão direita: 0 mm de variação nas três alturas.

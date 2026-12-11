@@ -17,7 +17,9 @@
     "protagonista.animacao_andar_m_s",
     "protagonista.animacao_correr_m_s",
     "afogado.animacao_andar_m_s",
-    "redes_balanco"
+    "redes_balanco",
+    "afogado.dano_tiro_pernas",
+    "afogado.cabeca_distancia_max_m"
   ],
   "protagonista": {
     "vida": 100,
@@ -33,6 +35,8 @@
     "vida": 4,
     "dano_tiro_corpo": 1,
     "dano_tiro_cabeca": 2,
+    "dano_tiro_pernas": 1,
+    "cabeca_distancia_max_m": 3.0,
     "velocidade_m_s": 1.0,
     "visao_m": 9.0,
     "alcance_agarrar_m": 0.8,

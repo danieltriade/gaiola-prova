@@ -268,11 +268,14 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 
 
-## head = tiro com a mira alta
-func hit(head: bool, dir: Vector3) -> void:
+## part = "cabeça", "corpo" ou "pernas" (Player.shot_part)
+func hit(part: String, dir: Vector3) -> void:
 	if not is_targetable():
 		return
-	var dmg: int = int(cfg.get("dano_tiro_cabeca", 2)) if head else int(cfg.get("dano_tiro_corpo", 1))
+	var head := part == "cabeça"
+	var dmg: int = int(cfg.get({"cabeça": "dano_tiro_cabeca", "pernas": "dano_tiro_pernas"}.get(part, "dano_tiro_corpo"), 1))
+	if head:
+		dmg = int(cfg.get("dano_tiro_cabeca", 2))
 	hp -= dmg
 	flash = 0.6
 	if hp <= 0:
