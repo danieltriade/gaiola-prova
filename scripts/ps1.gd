@@ -33,6 +33,9 @@ static func mat_tex(tex: Texture2D, tint := Color.WHITE, emissive := 0.0, two_si
 ## Carrega um .glb do Diretor de Arte e troca os materiais pelo material PS1.
 ## Devolve {} se o arquivo não existir (aí o jogo usa o boneco de caixas).
 ## O modelo olha para +Z; o jogo usa -Z como frente, então o visual gira 180 graus.
+static var anim_step := false  # true = 15 qps em degrau (STEP); false = interpolação linear
+
+
 static func load_model(path: String, loops: Array) -> Dictionary:
 	if not ResourceLoader.exists(path):
 		return {}
@@ -62,7 +65,10 @@ static func load_model(path: String, loops: Array) -> Dictionary:
 	if aps.size() > 0:
 		ap = aps[0]
 		for a in ap.get_animation_list():
-			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR if a in loops else Animation.LOOP_NONE
+			var an := ap.get_animation(a)
+			an.loop_mode = Animation.LOOP_LINEAR if a in loops else Animation.LOOP_NONE
+			for i in an.get_track_count():
+				an.track_set_interpolation_type(i, Animation.INTERPOLATION_NEAREST if anim_step else Animation.INTERPOLATION_LINEAR)
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	visual.rotation.y = PI

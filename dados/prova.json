@@ -43,7 +43,7 @@
     "animacao_andar_m_s": 0.45
   },
   "mala_balas": 2,
-  "linha_do_meio_z": 5.5,
+  "linha_do_meio_z": 8.3,
   "textos": {
     "redes": "Dezenas de redes, uma ao lado da outra. Ontem eram famílias. Esta ainda balança, e não há vento.",
     "radio": "Um bolero com chiado. Alguém deixou ligado para ninguém ficar sozinho. Pelo visto, adiantou pouco.",
@@ -54,5 +54,7 @@
     "quadro": "Manaus, Itacoatiara, Parintins. Ao lado, riscos de giz que ninguém deveria ter feito.",
     "porta_trancada": "Trancada. A fechadura é de ferro e pede uma chave pesada.",
     "porta_abre": "A chave de ferro gira com esforço."
-  }
+  },
+  "animacao_interpolacao": "linear",
+  "_leia_interpolacao": "animacao_interpolacao: \"linear\" (padrão, suave) ou \"degrau\" (15 qps em degrau, como no PS1)."
 }

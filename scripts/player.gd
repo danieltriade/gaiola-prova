@@ -117,6 +117,17 @@ func _play(a: String, speed := 1.0) -> void:
 		anim.speed_scale = speed
 
 
+## Pausas da física (texto na tela, troca de sala): para a animação de andar
+## não ficar tocando no lugar.
+func idle_pose() -> void:
+	if anim and not dead:
+		_play("parada")
+
+
+func anim_name() -> String:
+	return String(anim.current_animation) if anim else ""
+
+
 func facing() -> Vector3:
 	return Vector3(-sin(rotation.y), 0, -cos(rotation.y))
 
@@ -179,6 +190,8 @@ func start_grab(by: Node3D, ecfg: Dictionary) -> void:
 	d.y = 0
 	rotation.y = yaw_of(d)
 	grab_changed.emit(true)
+	if anim:
+		_play("levar_dano")
 	hurt(int(ecfg.get("mordida_dano", 20)), -d, false)
 
 
@@ -220,6 +233,9 @@ func _physics_process(delta: float) -> void:
 				stagger = 0.35
 		if not anim:
 			(parts["body"] as Node3D).rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.08
+		elif grabbed and not dead and not anim.is_playing():
+			# sem animação própria de agarrada (pendência do Diretor de Arte): repete o golpe
+			anim.play("levar_dano", 0.1)
 		velocity.x = 0
 		velocity.z = 0
 		move_and_slide()

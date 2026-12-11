@@ -22,6 +22,7 @@ try {
   let s = await P.state();
   ok('inicio: sala1, camera C1, 6 balas, afogado caido', s.sala === 'sala1' && s.cam === 0 && s.tambor === 6 && s.reserva === 0 && s.inimigo_estado === 'caido', s);
   ok('afogado usa afogado.glb', s.afogado_glb, s.afogado_glb);
+  ok('afogado caido em cima do chao', Math.abs(s.inimigo_y) < 0.1, { y: s.inimigo_y });
   ok('enfermeira usa enfermeira.glb', s.enfermeira_glb, s.enfermeira_glb);
   // sala do .glb: convés de x -3 a 3 e z 0 a 11; corredor central livre (x -1,3 a 1,3)
   // moderno anda e corre (2,0 e 3,5 m/s); em C1, frente (W) = +Z

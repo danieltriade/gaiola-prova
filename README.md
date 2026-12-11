@@ -9,7 +9,7 @@ Spike técnico do survival horror **Gaiola** (estilo PS1, original), com a spec 
 - Controle **moderno** (padrão, com trava de direção no corte de câmera) e **tanque** (tecla T).
 - Revólver de 6 com recarga instantânea; 8 balas na sala (6 + 2 na mala). Mira automática; mirando, frente = mira alta (cabeça), trás = baixa.
 - Chave de ferro na mala; porta trancada que abre com ela. Textos de exame: redes, rádio, trilha de lodo, mala, quadro de paradas.
-- Afogado começa caído debaixo da rede (`spawn_afogado_caido`) e levanta ao pegar a chave ou ao passar da linha do meio (z > 5,5); persegue devagar, agarra (aperte E repetido para se soltar), cai com 4 tiros no corpo ou 2 na cabeça.
+- Afogado começa caído debaixo da rede (`spawn_afogado_caido`) e levanta ao pegar a chave ou ao passar de z 8,3, perto da mala (`linha_do_meio_z`); persegue devagar, agarra (aperte E repetido para se soltar), cai com 4 tiros no corpo ou 2 na cabeça.
 - Efeito PS1: 320x240 sem filtro, jitter de vértice, textura afim, luz por vértice, neblina, dithering 15 bits (F2 liga e desliga).
 
 ## Dados
@@ -26,11 +26,14 @@ Valores de jogo em `dados/prova.json` (os ainda em ajuste estão listados em `_p
 | Recarregar | Q | X |
 | Moderno / tanque | T | Back |
 | Ajuda, efeito PS1, FPS | F1, F2, F3 | |
+| Modo de teste (estado, animação e posição do afogado e da enfermeira, distância) | F4 ou Tab | |
+| Reiniciar a sala | R | Start |
 
-Tanque: trás + Shift faz meia-volta. Morreu: R recomeça. `?fps` na URL mostra o FPS desde o início.
+Tanque: trás + Shift faz meia-volta. R reinicia a sala a qualquer momento. `?fps` na URL mostra o FPS desde o início.
 
 ## Técnica
 - Godot 4.7.2, GDScript, renderer Compatibility (WebGL 2). Export web **sem threads** (dispensa SharedArrayBuffer e cabeçalhos especiais).
 - O GitHub Actions (`.github/workflows/pages.yml`) baixa o Godot, importa, exporta e publica a cada push na `main`.
 - `scripts/rooms.gd`: o que o .glb não traz (colisão em caixas simples, porta, nome, ambiente). Câmeras, gatilhos, pontos de exame `exam_*`, luzes `luz_*` e pontos de nascimento vêm dos nós do `.glb`. `shaders/ps1.gdshader`: material PS1 (também recorta o magenta das texturas do Diretor de Arte). `scripts/ps1.gd`: carrega os .glb e troca os materiais pelo PS1.
-- Teste ponta a ponta no Chrome headless: `node testes/t_sala.mjs <url> <pasta_prints>` (Node 22).
+- Teste ponta a ponta no Chrome headless: `node testes/t_sala.mjs <url> <pasta_prints>` e `node testes/t_estados.mjs <url> <pasta_prints>` (afogado visível em cada estado, sem reposicioná-lo) (Node 22).
+- Animações: interpolação linear por padrão; `"animacao_interpolacao": "degrau"` em `dados/prova.json` toca em degrau de 15 qps, como no PS1.

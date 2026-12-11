@@ -69,6 +69,10 @@ func _play(a: String, speed := 1.0) -> void:
 		anim.speed_scale = speed
 
 
+func anim_name() -> String:
+	return String(anim.current_animation) if anim else ""
+
+
 func uses_model() -> bool:
 	return anim != null
 
@@ -82,9 +86,18 @@ func is_targetable() -> bool:
 	return state != "morto" and state != "caido" and state != "levantar"
 
 
+## Sem corpo sólido (caído, levantando, morto): a cápsula continua ligada para
+## segurar o afogado no chão (mask 1), mas some da camada 4, então a
+## protagonista e os tiros passam. Antes a cápsula era desligada e a gravidade
+## o fazia atravessar o chão (o "inimigo invisível" da rodada 3).
+func _set_solid(on: bool) -> void:
+	collision_layer = 4 if on else 0
+	collision_mask = (1 | 2) if on else 1
+
+
 func start_lying() -> void:
 	_set_state("caido")
-	col.disabled = true
+	_set_solid(false)
 	if anim:
 		_play("caido")
 		anim.seek(randf() * 2.0, true)
@@ -103,8 +116,7 @@ func wake() -> void:
 
 func set_dead_pose() -> void:
 	_set_state("morto")
-	col.disabled = true
-	collision_layer = 0
+	_set_solid(false)
 	if anim:
 		_play("morrer")
 		anim.seek(anim.current_animation_length, true)
@@ -175,7 +187,7 @@ func _physics_process(delta: float) -> void:
 				(parts["body"] as Node3D).rotation.x = lerpf(-PI * 0.5, 0.0, k)
 				(parts["body"] as Node3D).position.y = 0.15 * (1.0 - k)
 			if state_t >= dur:
-				col.disabled = false
+				_set_solid(true)
 				_set_state("perseguir")
 				_play("andar_lento", speed / float(cfg.get("animacao_andar_m_s", 0.45)))
 		"parado":
@@ -205,7 +217,7 @@ func _physics_process(delta: float) -> void:
 				if dist < grab_range() + 0.35 and _fwd().angle_to(to_p) < deg_to_rad(60) and not player.dead and not player.grabbed:
 					player.start_grab(self, cfg)
 					_set_state("segurando")
-			if state == "atacar" and state_t >= 1.2:
+			if state == "atacar" and state_t >= (anim.current_animation_length if anim and anim.current_animation == "agarrar" else 1.0):
 				cd = 0.8
 				_set_state("perseguir")
 		"segurando":
@@ -238,6 +250,10 @@ func _physics_process(delta: float) -> void:
 	velocity.x = vel.x
 	velocity.z = vel.z
 	move_and_slide()
+	if global_position.y < -0.3 or global_position.y > 0.5:
+		push_warning("afogado fora do chão (y=%.2f), recolocado" % global_position.y)
+		global_position.y = 0.0
+		velocity.y = 0.0
 
 
 ## head = tiro com a mira alta
@@ -250,8 +266,7 @@ func hit(head: bool, dir: Vector3) -> void:
 	if hp <= 0:
 		_set_state("morto")
 		_play("morrer")
-		col.set_deferred("disabled", true)
-		collision_layer = 0
+		_set_solid(false)
 		_poca()
 		killed.emit(enemy_id)
 		return

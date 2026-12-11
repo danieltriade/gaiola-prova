@@ -48,7 +48,9 @@ var lbl_help: Label
 var lbl_fps: Label
 var lbl_dead: Label
 var title_t := 0.0
-var linha_do_meio_z := 5.5
+var linha_do_meio_z := 8.3
+var lbl_debug: Label
+var show_debug := false
 var prompt_t := 0.0
 var show_fps := false
 var t_game := 0.0
@@ -64,7 +66,8 @@ var js_t := 0.0
 
 func _ready() -> void:
 	data = _load_data()
-	linha_do_meio_z = float(data.get("linha_do_meio_z", 5.5))
+	linha_do_meio_z = float(data.get("linha_do_meio_z", 8.3))
+	Ps1.anim_step = String(data.get("animacao_interpolacao", "linear")) == "degrau"
 	_setup_input()
 	_build_ui()
 	if OS.has_feature("web"):
@@ -147,6 +150,7 @@ func _setup_input() -> void:
 		"trocar_controle": [K.call(KEY_T), J.call(JOY_BUTTON_BACK)],
 		"ajuda": [K.call(KEY_F1), K.call(KEY_H)],
 		"mostrar_fps": [K.call(KEY_F3)],
+		"modo_teste": [K.call(KEY_F4), K.call(KEY_TAB)],
 		"efeito_ps1": [K.call(KEY_F2)],
 		"recomecar": [K.call(KEY_R), J.call(JOY_BUTTON_START)],
 	}
@@ -236,7 +240,12 @@ func _build_ui() -> void:
 		"Agarrada: aperte E repetido para se soltar",
 		"T: controle moderno / tanque (trás + Shift = meia-volta)",
 		"F1: esta ajuda   F2: efeito PS1   F3: FPS",
+		"F4 ou Tab: modo de teste (estado e animação)   R: reiniciar a sala",
 	])
+	lbl_debug = _label(16, HORIZONTAL_ALIGNMENT_LEFT, Color(1.0, 0.95, 0.5))
+	lbl_debug.position = Vector2(16, 12)
+	lbl_debug.size = Vector2(620, 140)
+	lbl_debug.visible = false
 	lbl_dead = _label(40, HORIZONTAL_ALIGNMENT_CENTER, Color(0.85, 0.1, 0.1))
 	lbl_dead.position = Vector2(0, 300)
 	lbl_dead.size = Vector2(960, 120)
@@ -286,6 +295,7 @@ func _show_text(text: String, then := Callable()) -> void:
 	text_box.visible = true
 	lbl_prompt.text = ""
 	player.set_physics_process(false)
+	player.idle_pose()
 
 
 func _close_text() -> void:
@@ -544,6 +554,7 @@ func _open_door_then(d: Dictionary) -> void:
 	if door_node:
 		transitioning = true
 		player.set_physics_process(false)
+		player.idle_pose()
 		var tw := create_tween()
 		tw.tween_property(door_node, "rotation:y", deg_to_rad(68.0), 0.7).set_trans(Tween.TRANS_SINE)
 		tw.tween_callback(func(): _go_through(d))
@@ -554,6 +565,7 @@ func _open_door_then(d: Dictionary) -> void:
 func _go_through(d: Dictionary) -> void:
 	transitioning = true
 	player.set_physics_process(false)
+	player.idle_pose()
 	var tw := create_tween()
 	tw.tween_property(fade, "color:a", 1.0, 0.35)
 	tw.tween_interval(0.5)
@@ -618,9 +630,15 @@ func _process(delta: float) -> void:
 			var c: Vector4 = lamp_colors[flicker_lamp]
 			var k := 0.25 if off else 1.0
 			RenderingServer.global_shader_parameter_set(["g_lamp", "g_lamp2", "g_lamp3"][flicker_lamp] + "_color", Vector4(c.x * k, c.y * k, c.z * k, c.w))
+	if Input.is_action_just_pressed("modo_teste"):
+		show_debug = not show_debug
+		lbl_debug.visible = show_debug
+	if show_debug:
+		lbl_debug.text = _debug_text()
+	if Input.is_action_just_pressed("recomecar") and not transitioning:
+		_start_game()
+		return
 	if player.dead:
-		if Input.is_action_just_pressed("recomecar"):
-			_start_game()
 		_update_hud()
 		_js_bridge(delta)
 		return
@@ -669,6 +687,48 @@ func _process(delta: float) -> void:
 	_js_bridge(delta)
 
 
+func _enemy() -> Enemy:
+	for e in get_tree().get_nodes_in_group("inimigo"):
+		if not e.is_queued_for_deletion():
+			return e
+	return null
+
+
+## O afogado está no quadro da câmera ativa e em cima do chão?
+func _enemy_on_screen(e: Enemy) -> bool:
+	if e == null or active_cam < 0:
+		return false
+	var cam: Camera3D = cams[active_cam]["cam"]
+	var p := e.global_position + Vector3(0, 0.3, 0)
+	return absf(e.global_position.y) < 0.3 and cam.is_position_in_frustum(p) and cam.global_position.distance_to(p) < 13.0
+
+
+func _anim_info(ap: AnimationPlayer) -> String:
+	if ap == null:
+		return "-"
+	if ap.current_animation == "":
+		return "%s (parada no fim)" % ap.assigned_animation
+	return "%s %.2f/%.2f s x%.2f" % [ap.current_animation, ap.current_animation_position, ap.current_animation_length, ap.speed_scale]
+
+
+func _debug_text() -> String:
+	var e := _enemy()
+	var lines := ["MODO DE TESTE  [F4]   sala %s  câmera %s" % [room_id, ["C1", "C2", "C3", "-"][clampi(active_cam, 0, 3)] if room_id == "sala1" else "enfermaria"]]
+	var pst := "morta" if player.dead else ("agarrada" if player.grabbed else ("mirando" if player.aiming else "livre"))
+	lines.append("Enfermeira: %s  vida %d  anim %s" % [pst, player.hp, _anim_info(player.anim)])
+	if e:
+		var ep := e.global_position
+		lines.append("Afogado: %s  vida %d  anim %s" % [e.state, e.hp, _anim_info(e.anim)])
+		lines.append("  posição %.2f, %.2f, %.2f   na tela: %s" % [ep.x, ep.y, ep.z, "sim" if _enemy_on_screen(e) else "não"])
+		var d := ep - player.global_position
+		d.y = 0
+		lines.append("Distância: %.2f m   linha que levanta: z > %.1f" % [d.length(), linha_do_meio_z])
+	else:
+		lines.append("Afogado: nesta sala não há")
+	lines.append("%.0f FPS  pior quadro %.0f ms" % [fps_now, frame_ms_max])
+	return "\n".join(lines)
+
+
 ## Ponte para testes no navegador: lê window.gaiolaCmd e publica window.gaiolaState.
 func _js_bridge(delta: float) -> void:
 	if not OS.has_feature("web"):
@@ -697,6 +757,9 @@ func _js_bridge(delta: float) -> void:
 					RenderingServer.global_shader_parameter_set("g_ps1", float(kv[1]))
 				"linha":
 					linha_do_meio_z = float(kv[1])
+				"teste":
+					show_debug = kv[1] == "1"
+					lbl_debug.visible = show_debug
 				"titulo":
 					title_t = 0.0
 				"vida":
@@ -718,11 +781,16 @@ func _js_bridge(delta: float) -> void:
 	var en_state := ""
 	var en_pos := Vector3.ZERO
 	var en_model := false
-	for e in get_tree().get_nodes_in_group("inimigo"):
-		en_hp = e.hp
-		en_state = e.state
-		en_pos = e.global_position
-		en_model = e.uses_model()
+	var en_anim := ""
+	var en_vis := false
+	var e0 := _enemy()
+	if e0:
+		en_hp = e0.hp
+		en_state = e0.state
+		en_pos = e0.global_position
+		en_model = e0.uses_model()
+		en_anim = e0.anim_name()
+		en_vis = _enemy_on_screen(e0)
 	var p := player.global_position
 	var st := {
 		"sala": room_id, "cam": active_cam, "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01),
@@ -731,6 +799,7 @@ func _js_bridge(delta: float) -> void:
 		"chave": has_key, "afogado_acordado": enemy_awake, "texto": text_label.text if text_open else "",
 		"exame_perto": near_exam.get("id", ""), "porta_perto": not near_door.is_empty(),
 		"inimigo_hp": en_hp, "inimigo_estado": en_state, "inimigo_x": snappedf(en_pos.x, 0.01), "inimigo_z": snappedf(en_pos.z, 0.01),
+		"inimigo_y": snappedf(en_pos.y, 0.01), "inimigo_anim": en_anim, "inimigo_na_tela": en_vis, "enfermeira_anim": player.anim_name(),
 		"afogado_glb": en_model, "enfermeira_glb": player.anim != null,
 		"fps": snappedf(fps_now, 0.1), "fps_min": snappedf(fps_min, 0.1), "pior_ms": snappedf(frame_ms_max, 0.1),
 		"transicao": transitioning,
