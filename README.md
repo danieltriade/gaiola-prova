@@ -57,3 +57,4 @@ Tanque: trás + Shift faz meia-volta. R reinicia a sala a qualquer momento. `?fp
 - Atirar: clique, Espaço, J ou X/A. Dano em `dados/prova.json`: cabeça 2 (mira alta até `cabeca_distancia_max_m` = 3 m; mais longe pega o corpo), corpo 1, pernas 1 (afogado com 4 de vida).
 - Mãos firmes: `scripts/aim_blend.gd` trava todos os ossos na pose do quadro 0 de mirar_baixo/parada/alto (troca em 0,1 s); só a cabeça respira. O balanço vinha do sacar (`mirar`) que se repetia em laço; agora toca uma vez.
 - `t_mira.mjs` (15) mede a mão direita: 0 mm de variação nas três alturas.
+- Enfermeira v3 do Diretor de Arte (poses de mira fixas, sacar termina em mirar_parada, coice volta à pose). A trava de braços por código ficou só como proteção.
