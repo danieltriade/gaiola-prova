@@ -1,0 +1,71 @@
+; Gaiola - sala de prova (spike técnico)
+config_version=5
+
+[application]
+
+config/name="Gaiola - sala de prova"
+config/description="Spike técnico do survival horror Gaiola. Arte provisória."
+run/main_scene="res://cenas/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=960
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+anti_aliasing/quality/msaa_3d=0
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+textures/vram_compression/import_etc2_astc=false
+
+[shader_globals]
+
+g_lamp_pos={
+"type": "vec3",
+"value": Vector3(0, 2.8, 0)
+}
+g_lamp_color={
+"type": "vec4",
+"value": Vector4(1, 0.8, 0.5, 9)
+}
+g_player_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+g_flash={
+"type": "float",
+"value": 0.0
+}
+g_ambient={
+"type": "vec4",
+"value": Vector4(0.2, 0.22, 0.26, 1)
+}
+g_fog_color={
+"type": "vec4",
+"value": Vector4(0.02, 0.035, 0.04, 1)
+}
+g_fog_range={
+"type": "vec2",
+"value": Vector2(4, 15)
+}
+g_snap_res={
+"type": "vec2",
+"value": Vector2(320, 240)
+}
+g_ps1={
+"type": "float",
+"value": 1.0
+}

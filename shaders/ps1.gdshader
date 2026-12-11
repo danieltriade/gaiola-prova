@@ -1,0 +1,67 @@
+// Material PS1 da Gaiola: luz por vértice, jitter de vértice na grade de 320x240,
+// textura afim (sem correção de perspectiva), neblina por vértice e dithering 4x4
+// com cor de 15 bits. g_ps1 = 0 desliga o efeito (comparação, tecla F2).
+shader_type spatial;
+render_mode unshaded, cull_back, depth_draw_opaque;
+
+uniform sampler2D tex : source_color, filter_nearest, repeat_enable;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform vec2 uv_scale = vec2(1.0, 1.0);
+uniform float emissive = 0.0;
+uniform float hit_flash = 0.0;
+
+global uniform vec3 g_lamp_pos;
+global uniform vec4 g_lamp_color;
+global uniform vec3 g_player_pos;
+global uniform float g_flash;
+global uniform vec4 g_ambient;
+global uniform vec4 g_fog_color;
+global uniform vec2 g_fog_range;
+global uniform vec2 g_snap_res;
+global uniform float g_ps1;
+
+varying vec3 v_light;
+varying float v_fog;
+varying vec3 v_aff;
+
+const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+void vertex() {
+	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 L = g_lamp_pos - wpos;
+	float dl = max(length(L), 0.001);
+	float lamp = max(dot(wn, L / dl), 0.0) * clamp(1.0 - dl / g_lamp_color.a, 0.0, 1.0);
+	vec3 P = g_player_pos + vec3(0.0, 1.4, 0.0) - wpos;
+	float dp = max(length(P), 0.001);
+	float facing = max(dot(wn, P / dp), 0.0);
+	float near_p = facing * clamp(1.0 - dp / 3.0, 0.0, 1.0);
+	float fl = g_flash * facing * clamp(1.0 - dp / 7.0, 0.0, 1.0);
+	vec3 light = g_ambient.rgb + g_lamp_color.rgb * lamp * 1.5 + vec3(0.30, 0.28, 0.26) * near_p + vec3(1.8, 1.4, 0.8) * fl;
+	v_light = mix(light, vec3(1.0), emissive) + vec3(hit_flash);
+	vec4 vpos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	v_fog = clamp((-vpos.z - g_fog_range.x) / max(g_fog_range.y - g_fog_range.x, 0.01), 0.0, 1.0);
+	vec4 clip = PROJECTION_MATRIX * vpos;
+	if (g_ps1 > 0.5 && clip.w > 0.0) {
+		vec2 hr = g_snap_res * 0.5;
+		clip.xy = round(clip.xy / clip.w * hr) / hr * clip.w;
+	}
+	POSITION = clip;
+	float w = g_ps1 > 0.5 ? clip.w : 1.0;
+	v_aff = vec3(UV * uv_scale * w, w);
+}
+
+void fragment() {
+	vec2 uv = v_aff.xy / v_aff.z;
+	vec4 t = texture(tex, uv) * tint;
+	vec3 c = t.rgb * v_light;
+	c = mix(c, g_fog_color.rgb, v_fog);
+	if (g_ps1 > 0.5) {
+		vec3 s = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+		ivec2 p = ivec2(FRAGCOORD.xy) % 4;
+		float b = BAYER[p.y * 4 + p.x] / 16.0 - 0.5;
+		s = floor(s * 31.0 + 0.5 + b) / 31.0;
+		c = pow(clamp(s, 0.0, 1.0), vec3(2.2));
+	}
+	ALBEDO = c;
+}

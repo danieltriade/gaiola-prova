@@ -1,0 +1,242 @@
+## Fábrica de malhas, texturas e materiais no estilo PS1.
+## Tudo é gerado por código: placeholders até a arte do Diretor de Arte chegar.
+class_name Ps1
+extends RefCounted
+
+const SHADER := preload("res://shaders/ps1.gdshader")
+
+static var _tex_cache := {}
+
+
+## Material PS1. tile = metros por repetição da textura.
+static func mat(tex_name: String, tint := Color.WHITE, emissive := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("tex", texture(tex_name))
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("emissive", emissive)
+	return m
+
+
+## Caixa com UV em metros (tile = metros por repetição) e faces subdivididas
+## a cada `seg` metros, para limitar a distorção da textura afim.
+static func box_mesh(size: Vector3, tile := 1.0, seg := 1.0) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := [
+		[Vector3.RIGHT, Vector3.FORWARD], [Vector3.LEFT, Vector3.BACK],
+		[Vector3.UP, Vector3.RIGHT], [Vector3.DOWN, Vector3.RIGHT],
+		[Vector3.BACK, Vector3.RIGHT], [Vector3.FORWARD, Vector3.LEFT],
+	]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var v: Vector3 = n.cross(u)
+		var du: float = absf(u.dot(size))
+		var dv: float = absf(v.dot(size))
+		var dn: float = absf(n.dot(size))
+		var center: Vector3 = n * dn * 0.5
+		var nu: int = maxi(1, ceili(du / seg - 0.01))
+		var nv: int = maxi(1, ceili(dv / seg - 0.01))
+		for i in nu:
+			for j in nv:
+				var quad := []
+				for c in [Vector2(i, j), Vector2(i + 1, j), Vector2(i + 1, j + 1), Vector2(i, j + 1)]:
+					var a: float = c.x / nu
+					var b: float = c.y / nv
+					var p: Vector3 = center + u * (-du * 0.5 + du * a) + v * (-dv * 0.5 + dv * b)
+					var uv := Vector2(du * a, -dv * b) / tile
+					quad.append([p, uv])
+				for k in [0, 2, 1, 0, 3, 2]:
+					st.set_normal(n)
+					st.set_uv(quad[k][1])
+					st.add_vertex(quad[k][0])
+	return st.commit()
+
+
+static func cylinder_mesh(radius: float, height: float, sides := 8, tile := 1.0) -> ArrayMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = radius
+	m.bottom_radius = radius
+	m.height = height
+	m.radial_segments = sides
+	m.rings = 1
+	var am := ArrayMesh.new()
+	var arrays := m.get_mesh_arrays()
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	for i in uvs.size():
+		uvs[i] = Vector2(uvs[i].x * TAU * radius, uvs[i].y * height) / tile
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return am
+
+
+## MeshInstance com caixa e material PS1. pos = centro.
+static func box(parent: Node, pos: Vector3, size: Vector3, tex_name: String, tint := Color.WHITE, tile := 1.0, emissive := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = box_mesh(size, tile)
+	mi.material_override = mat(tex_name, tint, emissive)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+# ---------------------------------------------------------------- personagens
+
+## Boneco de caixas com articulações (placeholder). Frente = -Z.
+## spec: pele, roupa, calca, sapato, cabelo (Color); saia, touca (bool); escala (float)
+static func humanoid(spec: Dictionary) -> Dictionary:
+	var root := Node3D.new()
+	root.name = "Visual"
+	var body := Node3D.new()
+	body.name = "Corpo"
+	root.add_child(body)
+	var s: float = spec.get("escala", 1.0)
+	body.scale = Vector3(s, s, s)
+	var pele: Color = spec["pele"]
+	var roupa: Color = spec["roupa"]
+	var calca: Color = spec["calca"]
+	var sapato: Color = spec["sapato"]
+	var cabelo: Color = spec["cabelo"]
+	var tex_roupa: String = spec.get("tex_roupa", "pano")
+	var tex_pele: String = spec.get("tex_pele", "pele")
+	var parts := {"root": root, "body": body}
+	for side in [-1, 1]:
+		var leg := Node3D.new()
+		leg.position = Vector3(0.1 * side, 0.9, 0)
+		body.add_child(leg)
+		box(leg, Vector3(0, -0.42, 0), Vector3(0.14, 0.84, 0.16), tex_pele if spec.get("saia", false) else tex_roupa, pele if spec.get("saia", false) else calca, 0.5)
+		box(leg, Vector3(0, -0.85, -0.03), Vector3(0.15, 0.08, 0.24), "pano", sapato, 0.5)
+		parts["leg_l" if side < 0 else "leg_r"] = leg
+	var torso := Node3D.new()
+	torso.position = Vector3(0, 0.9, 0)
+	body.add_child(torso)
+	parts["torso"] = torso
+	box(torso, Vector3(0, 0.34, 0), Vector3(0.42, 0.62, 0.24), tex_roupa, roupa, 0.5)
+	if spec.get("saia", false):
+		box(torso, Vector3(0, -0.12, 0), Vector3(0.46, 0.36, 0.28), tex_roupa, roupa, 0.5)
+	if spec.has("detalhe"):
+		box(torso, Vector3(0, 0.5, -0.125), Vector3(0.1, 0.1, 0.01), "pano", spec["detalhe"], 0.5, 0.6)
+	var head := Node3D.new()
+	head.position = Vector3(0, 0.66, 0)
+	torso.add_child(head)
+	parts["head"] = head
+	box(head, Vector3(0, 0.15, 0), Vector3(0.22, 0.26, 0.24), tex_pele, pele, 0.5)
+	box(head, Vector3(0, 0.25, 0.03), Vector3(0.24, 0.1, 0.24), "pano", cabelo, 0.5)
+	box(head, Vector3(0, 0.12, 0.08), Vector3(0.24, 0.22, 0.12), "pano", cabelo, 0.5)
+	var olho: Color = spec.get("olho", Color(0.05, 0.05, 0.05))
+	for side in [-1, 1]:
+		box(head, Vector3(0.055 * side, 0.17, -0.121), Vector3(0.04, 0.03, 0.01), "pano", olho, 0.5, spec.get("olho_brilho", 0.0))
+	if spec.get("touca", false):
+		box(head, Vector3(0, 0.33, -0.01), Vector3(0.2, 0.07, 0.16), "pano", Color(0.95, 0.95, 0.92), 0.5)
+		box(head, Vector3(0, 0.335, -0.091), Vector3(0.05, 0.05, 0.01), "pano", Color(0.7, 0.08, 0.08), 0.5)
+	for side in [-1, 1]:
+		var arm := Node3D.new()
+		arm.position = Vector3(0.27 * side, 0.6, 0)
+		torso.add_child(arm)
+		box(arm, Vector3(0, -0.15, 0), Vector3(0.12, 0.3, 0.13), tex_roupa, roupa, 0.5)
+		box(arm, Vector3(0, -0.45, 0), Vector3(0.1, 0.3, 0.11), tex_pele, pele, 0.5)
+		parts["arm_l" if side < 0 else "arm_r"] = arm
+	# sombra redonda no chão
+	var sh := MeshInstance3D.new()
+	sh.mesh = cylinder_mesh(0.36, 0.01, 8)
+	sh.material_override = mat("liso", Color(0.0, 0.0, 0.0), 1.0)
+	sh.position = Vector3(0, 0.012, 0)
+	root.add_child(sh)
+	return parts
+
+
+## Animação procedural simples: andar, mirar, parado.
+static func animate(parts: Dictionary, phase: float, speed01: float, aim: float, droop := 0.0) -> void:
+	var sw := sin(phase) * 0.65 * speed01
+	(parts["leg_l"] as Node3D).rotation.x = sw
+	(parts["leg_r"] as Node3D).rotation.x = -sw
+	var arm_sw := -sw * 0.6
+	(parts["arm_l"] as Node3D).rotation.x = lerpf(arm_sw, PI * 0.5, aim) + droop
+	(parts["arm_r"] as Node3D).rotation.x = lerpf(-arm_sw, PI * 0.5, aim) + droop
+	(parts["body"] as Node3D).position.y = absf(sin(phase)) * 0.04 * speed01
+
+
+# ---------------------------------------------------------------- texturas
+
+static func texture(tex_name: String) -> Texture2D:
+	if _tex_cache.has(tex_name):
+		return _tex_cache[tex_name]
+	var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(tex_name)
+	match tex_name:
+		"madeira":
+			for y in 32:
+				var plank := int(y / 8)
+				var base := Color(0.36, 0.25, 0.16).darkened(0.12 * (plank % 2))
+				var off := plank * 11
+				for x in 32:
+					var c := base.darkened(rng.randf() * 0.12 + 0.08 * sin((x + off) * 0.7 + plank))
+					if y % 8 == 0 or (x + off * 3) % 32 == 0:
+						c = Color(0.1, 0.07, 0.05)
+					img.set_pixel(x, y, c)
+		"metal", "metal_escuro":
+			var base := Color(0.32, 0.36, 0.34) if tex_name == "metal" else Color(0.18, 0.2, 0.2)
+			for y in 32:
+				for x in 32:
+					var c := base.darkened(rng.randf() * 0.15)
+					if x % 16 == 0 or y % 16 == 0:
+						c = base.darkened(0.45)
+					elif (x % 16 == 3 or x % 16 == 13) and (y % 16 == 3 or y % 16 == 13):
+						c = base.lightened(0.35)
+					var rust := sin(x * 0.4) * 0.5 + 0.5
+					if rng.randf() < 0.08 + 0.12 * rust * float(y) / 32.0:
+						c = c.lerp(Color(0.42, 0.2, 0.08), 0.6)
+					img.set_pixel(x, y, c)
+		"caixa":
+			for y in 32:
+				for x in 32:
+					var c := Color(0.5, 0.38, 0.22).darkened(rng.randf() * 0.15)
+					if x < 3 or x > 28 or y < 3 or y > 28 or absi(x - y) < 2:
+						c = Color(0.33, 0.23, 0.12).darkened(rng.randf() * 0.1)
+					img.set_pixel(x, y, c)
+		"barril":
+			for y in 32:
+				for x in 32:
+					var c := Color(0.45, 0.14, 0.08).darkened(rng.randf() * 0.2)
+					if y % 16 < 3:
+						c = Color(0.2, 0.2, 0.2).darkened(rng.randf() * 0.2)
+					if rng.randf() < 0.1:
+						c = Color(0.5, 0.28, 0.1)
+					img.set_pixel(x, y, c)
+		"porta":
+			for y in 32:
+				for x in 32:
+					var c := Color(0.3, 0.27, 0.22).darkened(rng.randf() * 0.15)
+					if x < 2 or x > 29 or y < 2 or y > 29:
+						c = Color(0.12, 0.11, 0.1)
+					elif y > 5 and y < 13 and x > 9 and x < 22:
+						c = Color(0.06, 0.09, 0.1)
+					elif x > 24 and x < 28 and y > 15 and y < 19:
+						c = Color(0.75, 0.65, 0.35)
+					img.set_pixel(x, y, c)
+		"pele", "pele_afogado":
+			var base := Color(0.86, 0.68, 0.56) if tex_name == "pele" else Color(0.6, 0.7, 0.66)
+			for y in 32:
+				for x in 32:
+					var c := base.darkened(rng.randf() * 0.08)
+					if tex_name == "pele_afogado" and rng.randf() < 0.12:
+						c = c.lerp(Color(0.25, 0.32, 0.4), 0.5)
+					img.set_pixel(x, y, c)
+		"trapo":
+			for y in 32:
+				for x in 32:
+					var c := Color(0.75, 0.75, 0.75).darkened(rng.randf() * 0.3)
+					if (x * 7 + y * 3) % 11 == 0:
+						c = c.darkened(0.4)
+					img.set_pixel(x, y, c)
+		"liso":
+			img.fill(Color.WHITE)
+		_:  # "pano": ruído claro, usado com tint
+			for y in 32:
+				for x in 32:
+					img.set_pixel(x, y, Color(0.9, 0.9, 0.9).darkened(rng.randf() * 0.12))
+	var t := ImageTexture.create_from_image(img)
+	_tex_cache[tex_name] = t
+	return t
