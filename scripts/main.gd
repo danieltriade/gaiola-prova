@@ -16,6 +16,11 @@ var room: Dictionary
 var cams: Array = []  # [{cam: Camera3D, zona: Rect2}]
 var active_cam := -1
 var key_mesh: Node3D
+var redes: Array = []
+var som: Som
+var ouvido: AudioListener3D
+var radio_player: AudioStreamPlayer3D
+var rede_player: AudioStreamPlayer3D
 var door_node: Node3D
 var room_markers: Dictionary = {}
 var portas: Array = []
@@ -77,10 +82,22 @@ func _ready() -> void:
 		if q is String and (q as String).contains("fps"):
 			show_fps = true
 	lbl_fps.visible = show_fps
+	som = Som.new()
+	som.name = "Som"
+	add_child(som)
+	Som.inst = som
+	ouvido = AudioListener3D.new()
+	world.add_child(ouvido)
+	ouvido.make_current()
 	_start_game()
+	# no navegador o som só começa depois do primeiro clique ou tecla
+	if not OS.has_feature("web"):
+		_ligar_som()
 
 
 func _input(event: InputEvent) -> void:
+	if not som.on and event.is_pressed() and (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch):
+		_ligar_som()
 	if event is InputEventMouseMotion and player:
 		player.mouse_moved((event as InputEventMouseMotion).relative)
 
@@ -113,8 +130,16 @@ func _start_game() -> void:
 	player.setup(data.get("protagonista", {}))
 	player.died.connect(_on_player_died)
 	player.hurt_taken.connect(_on_player_hurt)
-	player.no_ammo.connect(func(): _prompt("Sem balas", 1.2))
-	player.reloaded.connect(func(): _prompt("Recarregou", 0.8))
+	player.no_ammo.connect(func():
+		_prompt("Sem balas", 1.2)
+		som.one("enf_revolver_vazio", player))
+	player.reloaded.connect(func():
+		_prompt("Recarregou", 0.8)
+		som.one("enf_revolver_recarga", player))
+	player.shot.connect(func(_hit: bool):
+		som.one("enf_revolver_tiro", player, 4.0, 30.0)
+		som.duck(-3.0, 1.0))
+	som.reset()
 	player.grab_changed.connect(func(on: bool):
 		if on:
 			_prompt("Aperte E repetido para se soltar", 2.0))
@@ -199,6 +224,7 @@ func _build_ui() -> void:
 	world = Node3D.new()
 	world.name = "Mundo"
 	svp.add_child(world)
+	svp.audio_listener_enable_3d = true
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -467,6 +493,7 @@ func _load_room(id: String, at: Vector3, yaw: float) -> void:
 	_update_camera(false)
 	lbl_title.text = room["nome"]
 	title_t = 2.5
+	_room_sound()
 
 
 func _collider(parent: Node3D, pos: Vector3, size: Vector3, layer := 1) -> void:
@@ -489,18 +516,17 @@ func _build_room(parent: Node3D, r: Dictionary) -> void:
 	var inst: Node3D = m["model"]
 	(m["root"] as Node3D).remove_child(inst)
 	parent.add_child(inst)  # a sala fica nas coordenadas do .glb, sem girar
-	# redes e cordas balançam devagar; as duas com vulto, um pouco mais ("e não há vento")
-	var sw: Dictionary = data.get("redes_balanco", {})
-	for mm in m["mats"]:
-		var nm := String((mm as ShaderMaterial).get_meta("nome", ""))
-		if nm.begins_with("rede_") or nm == "corda":
-			mm.set_shader_parameter("sway", deg_to_rad(float(sw.get("angulo_graus", 2.0))))
-			mm.set_shader_parameter("sway_boost", float(sw.get("com_vulto_multiplicador", 2.2)))
-			mm.set_shader_parameter("sway_boost_a", Vector4(-2.4, 6.5, -1.3, 9.1))
-			mm.set_shader_parameter("sway_boost_b", Vector4(1.3, 3.7, 2.4, 6.3))
 	room_markers.clear()
 	for n in inst.get_children():
 		room_markers[String(n.name)] = n
+	# redes rede_0..7: pivô no gancho, balanço em seno pelo extras (nota de arte, seção 7)
+	redes.clear()
+	for n in inst.get_children():
+		if String(n.name).begins_with("rede_"):
+			var ex: Dictionary = n.get_meta("extras", {})
+			redes.append({"no": n, "amp": deg_to_rad(float(ex.get("balanco_amplitude_graus", 1.4))),
+				"per": maxf(float(ex.get("balanco_periodo_s", 5.0)), 0.5), "fase": float(ex.get("balanco_fase", 0.0)),
+				"afogado": String(n.name) == "rede_2"})
 	# chão (o piso do .glb não tem colisão)
 	_collider(parent, Vector3(0.5, -0.1, 7.0), Vector3(12, 0.2, 18))
 	for c in r["colisao"]:
@@ -565,6 +591,10 @@ func _wake_enemy() -> void:
 	if enemy_awake:
 		return
 	enemy_awake = true
+	# o rádio corta (mesmo player toca o clique de desligar) e entra o estinger; não religa
+	som.loop(radio_player, "radio_desligar")
+	som.loop(rede_player, "", 0.5)
+	som.one("estinger_afogado_levanta")
 	for e in get_tree().get_nodes_in_group("inimigo"):
 		e.wake()
 
@@ -573,8 +603,11 @@ func _examine(ex: Dictionary) -> void:
 	var id: String = ex["id"]
 	if id == "mala":
 		if key_taken:
+			som.one("enf_examinar", player)
 			_show_text(_txt("mala_vazia"))
 			return
+		som.one("obj_mala_abre", player)
+		get_tree().create_timer(0.35).timeout.connect(func(): som.one("enf_pegar_item", player))
 		key_taken = true
 		has_key = true
 		if key_mesh:
@@ -587,12 +620,14 @@ func _examine(ex: Dictionary) -> void:
 		# pegar a chave levanta o afogado (quando a caixa de texto fecha)
 		_show_text(msg, _wake_enemy)
 		return
+	som.one("enf_examinar", player)
 	_show_text(_txt(id))
 
 
 func _use_door(d: Dictionary) -> void:
 	if d.get("trancada", false) and not door_unlocked:
 		if not has_key:
+			som.one("obj_porta_trancada", door_node if door_node else player)
 			_show_text(_txt("porta_trancada"))
 			return
 		door_unlocked = true
@@ -607,6 +642,8 @@ func _open_door_then(d: Dictionary) -> void:
 	if padlock:
 		padlock.visible = false
 	if door_node:
+		som.one("obj_cadeado_cai", door_node)
+		get_tree().create_timer(0.3).timeout.connect(func(): som.one("obj_porta_abre", door_node))
 		transitioning = true
 		player.set_physics_process(false)
 		player.idle_pose()
@@ -638,6 +675,52 @@ func _on_player_hurt(_hp: int) -> void:
 
 func _on_player_died() -> void:
 	lbl_dead.visible = true
+	som.one("enf_morte", player)
+	som.duck(-6.0, 2.0, true)
+
+
+# ---------------------------------------------------------------- som
+
+func _ligar_som() -> void:
+	som.start()
+	_room_sound()
+
+
+## Ambiente 2D nas duas salas; no convés, o bolero no rádio (3D) e a rede do
+## afogado rangendo enquanto ele está caído.
+func _room_sound() -> void:
+	if som == null:
+		return
+	som.loop(som.amb, "amb_salao_redes_loop")
+	radio_player = null
+	rede_player = null
+	if room_id != "sala1" or room_node == null:
+		return
+	var rn: Node3D = room_markers.get("radio", room_markers.get("exam_radio"))
+	if rn:
+		radio_player = room_node.get_node_or_null("RadioSom")
+		if radio_player == null:
+			radio_player = AudioStreamPlayer3D.new()
+			radio_player.name = "RadioSom"
+			radio_player.unit_size = 1.5
+			radio_player.max_distance = 13.0
+			radio_player.attenuation_filter_cutoff_hz = 20500.0
+			room_node.add_child(radio_player)
+			radio_player.global_position = rn.global_position + Vector3(0, 0.15 if rn.name == "radio" else 0.0, 0)
+		if not enemy_awake:
+			som.loop(radio_player, "radio_bolero_loop_mono")
+	var rd: Node3D = room_markers.get("rede_2")
+	if rd:
+		rede_player = room_node.get_node_or_null("RedeSom")
+		if rede_player == null:
+			rede_player = AudioStreamPlayer3D.new()
+			rede_player.name = "RedeSom"
+			rede_player.unit_size = 1.5
+			rede_player.max_distance = 9.0
+			room_node.add_child(rede_player)
+			rede_player.global_position = rd.global_position + Vector3(0, -0.6, 0)
+		if not enemy_awake:
+			som.loop(rede_player, "amb_rede_rangendo_loop")
 
 
 # ---------------------------------------------------------------- laço
@@ -676,6 +759,16 @@ func _process(delta: float) -> void:
 	title_t -= delta
 	lbl_title.visible = title_t > 0
 	red.color.a = maxf(red.color.a - delta * 1.2, 0.0)
+	# ouvido na cabeça da enfermeira, orientado pela câmera ativa (esquerda/direita da tela)
+	if player and is_instance_valid(player) and player.is_inside_tree():
+		var vc := svp.get_camera_3d()
+		ouvido.global_transform = Transform3D(vc.global_basis if vc else Basis(), player.global_position + Vector3(0, 1.5, 0))
+	# redes: ang = amplitude * sin(2 pi (t / período + fase)); a do afogado acalma depois que ele levanta
+	var calm := float((data.get("redes_balanco", {}) as Dictionary).get("rede_vazia_multiplicador", 0.35))
+	for r in redes:
+		var k: float = calm if (r["afogado"] and enemy_awake) else 1.0
+		r["k"] = move_toward(float(r.get("k", 1.0)), k, delta * 0.15)
+		(r["no"] as Node3D).rotation.z = float(r["amp"]) * float(r["k"]) * sin(TAU * (t_game / float(r["per"]) + float(r["fase"])))
 	# tubo 3 pisca (extras pisca: true)
 	if flicker_lamp >= 0:
 		flicker_t -= delta
@@ -858,5 +951,7 @@ func _js_bridge(delta: float) -> void:
 		"afogado_glb": en_model, "enfermeira_glb": player.anim != null,
 		"fps": snappedf(fps_now, 0.1), "fps_min": snappedf(fps_min, 0.1), "pior_ms": snappedf(frame_ms_max, 0.1),
 		"transicao": transitioning,
+		"som": som.on, "radio": som.tocando(radio_player), "ambiente": som.tocando(som.amb), "sons": som.historico.slice(-12),
+		"som_ouvido": ouvido.is_current(),
 	}
 	JavaScriptBridge.eval("window.gaiolaState=" + JSON.stringify(st) + ";", true)

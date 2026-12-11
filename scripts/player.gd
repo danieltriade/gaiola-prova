@@ -39,7 +39,12 @@ var aim_target: Node3D  # inimigo travado pela mira automática
 var aim_pitch := 0.0
 var mouse_dx := 0.0
 var mouse_dy := 0.0
-var tilt: AimTilt
+var blend: AimBlend
+var aim_clock := 0.0
+var release_t := 0.0  # soltar do agarrão: recua 0,6 m em 0,73 s
+const RELEASE_TIME := 0.73
+const RELEASE_DIST := 0.6
+const AIM_AMOUNT := [-0.7, 0.0, 1.0]  # pernas, corpo, cabeça -> mistura baixo/parada/alto
 var dead := false
 var grabbed := false
 var grab_t := 0.0
@@ -65,6 +70,8 @@ var pending := false
 var input_at_cut := Vector2.ZERO
 var muzzle: MeshInstance3D
 var shot_t := 0.0
+var step_acc := 0.0
+var hurt_snd_t := 0.0
 
 
 func setup(c: Dictionary) -> void:
@@ -90,7 +97,7 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.835
 	add_child(col)
-	model = Ps1.load_model(MODEL, ["parada", "andar", "correr", "mirar_parada"])
+	model = Ps1.load_model(MODEL, ["parada", "andar", "correr", "mirar_parada", "mirar_baixo", "mirar_alto", "agarrada"])
 	if model.is_empty():
 		parts = Ps1.humanoid({
 			"pele": Color(0.9, 0.74, 0.62), "roupa": Color(0.92, 0.92, 0.88), "calca": Color(0.9, 0.9, 0.86),
@@ -108,7 +115,7 @@ func _ready() -> void:
 		if sk.size() > 0:
 			skel = sk[0]
 			muzzle_bone = skel.find_bone("boca_cano")
-			tilt = AimTilt.new(skel)
+			blend = AimBlend.new(skel, anim)
 			anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		muzzle = Ps1.box(self, Vector3.ZERO, Vector3(0.12, 0.12, 0.12), "liso", Color(1.0, 0.85, 0.4), 1.0, 1.0)
 		var sh := MeshInstance3D.new()
@@ -130,11 +137,14 @@ func mouse_moved(rel: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	if anim and anim.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
-		if tilt:
-			tilt.restore()
+		if blend:
+			blend.restore()
 		anim.advance(delta)
-		if tilt:
-			tilt.apply()
+		aim_clock += delta
+		if anim.current_animation == "mirar_parada":
+			aim_clock = anim.current_animation_position
+		if blend:
+			blend.apply(aim_clock)
 
 
 func _play(a: String, speed := 1.0) -> void:
@@ -149,6 +159,10 @@ func _play(a: String, speed := 1.0) -> void:
 func idle_pose() -> void:
 	if anim and not dead:
 		_play("parada")
+
+
+func aim_mix() -> float:
+	return blend.amount if blend else 0.0
 
 
 func anim_name() -> String:
@@ -217,8 +231,12 @@ func start_grab(by: Node3D, ecfg: Dictionary) -> void:
 	d.y = 0
 	rotation.y = yaw_of(d)
 	grab_changed.emit(true)
+	if Som.inst:
+		Som.inst.one("afo_agarrao", by, 3.0, 18.0, 0.92, 1.04)
+	release_t = 0.0
+	stagger = 0.0
 	if anim:
-		_play("levar_dano")
+		_play("agarrada")
 	hurt(int(ecfg.get("mordida_dano", 20)), -d, false)
 
 
@@ -253,16 +271,16 @@ func _physics_process(delta: float) -> void:
 			if not anim:
 				(parts["body"] as Node3D).rotation.z = 0.0
 			grab_changed.emit(false)
-			if grabber:
-				var away := global_position - grabber.global_position
-				away.y = 0
-				knock = away.normalized() * 2.5
-				stagger = 0.35
+			# soltar: clipe no lugar; o recuo de 0,6 m é por código, com ease-out
+			release_t = RELEASE_TIME
+			stagger = RELEASE_TIME
+			knock = -facing()
+			if anim:
+				_play("soltar")
 		if not anim:
 			(parts["body"] as Node3D).rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.08
-		elif grabbed and not dead and not anim.is_playing():
-			# sem animação própria de agarrada (pendência do Diretor de Arte): repete o golpe
-			anim.play("levar_dano", 0.1)
+		elif grabbed and not dead and anim.current_animation != "agarrada":
+			_play("agarrada")
 		velocity.x = 0
 		velocity.z = 0
 		move_and_slide()
@@ -288,7 +306,11 @@ func _physics_process(delta: float) -> void:
 		_reload()
 	var vel := Vector3.ZERO
 	var spd := 0.0
-	if stagger > 0.0:
+	if release_t > 0.0:
+		var u := 1.0 - release_t / RELEASE_TIME
+		vel = knock.normalized() * (RELEASE_DIST * 2.0 * (1.0 - u) / RELEASE_TIME)
+		release_t -= delta
+	elif stagger > 0.0:
 		vel = knock
 		knock = knock.move_toward(Vector3.ZERO, 10.0 * delta)
 	elif quick_turn > 0.0:
@@ -348,8 +370,10 @@ func _physics_process(delta: float) -> void:
 			vel = d * spd
 	velocity.x = vel.x
 	velocity.z = vel.z
+	var before := global_position
 	move_and_slide()
 	_animate(delta, spd, run)
+	_steps(delta, before, run)
 
 
 func _animate(delta: float, spd: float, run: bool) -> void:
@@ -360,10 +384,11 @@ func _animate(delta: float, spd: float, run: bool) -> void:
 		var hz := Vector2(p.x - from.x, p.z - from.z).length()
 		want_pitch = clampf(atan2(p.y - from.y, maxf(hz, 0.5)), -0.6, 0.45)
 	aim_pitch = move_toward(aim_pitch, want_pitch, 2.5 * delta)
-	if tilt:
-		tilt.pitch = aim_pitch
+	if blend:
+		blend.amount = move_toward(blend.amount, AIM_AMOUNT[aim_level] if aiming else 0.0, 4.0 * delta)
+		blend.weight = move_toward(blend.weight, 1.0 if aiming else 0.0, 5.0 * delta)
 	if anim:
-		if stagger > 0.0 and anim.current_animation == "levar_dano":
+		if stagger > 0.0 and anim.current_animation in ["levar_dano", "soltar"]:
 			return
 		if aiming:
 			if shot_t > 0.0:
@@ -447,6 +472,9 @@ func hurt(dmg: int, dir: Vector3, react := true) -> void:
 	if dead:
 		return
 	hp = maxi(hp - dmg, 0)
+	if Som.inst and hurt_snd_t <= 0.0 and hp > 0:
+		hurt_snd_t = 0.6
+		Som.inst.one(Som.inst.pick("enf_dano", 2), self, 2.0, 15.0, 0.95, 1.05)
 	if react:
 		stagger = 0.5
 		knock = dir.normalized() * 2.5
@@ -460,3 +488,20 @@ func hurt(dmg: int, dir: Vector3, react := true) -> void:
 		if anim:
 			_play("morrer")
 		died.emit()
+
+
+## Passos: andar a cada 0,7 m, correr a cada 1,0 m (só com velocidade de
+## andar/correr de verdade, não no recuo do agarrão).
+func _steps(delta: float, before: Vector3, run: bool) -> void:
+	hurt_snd_t -= delta
+	if Som.inst == null or dead or release_t > 0.0 or stagger > 0.0 or not is_on_floor():
+		return
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	if moved <= 0.0005:
+		return
+	step_acc += moved
+	var correndo := run and moved / maxf(delta, 0.001) > walk * 1.2
+	if step_acc >= (1.0 if correndo else 0.7):
+		step_acc = 0.0
+		var s := Som.inst
+		s.one(s.pick("enf_passo_correr" if correndo else "enf_passo_andar", 4), self, 2.0, 15.0, 0.95, 1.05)

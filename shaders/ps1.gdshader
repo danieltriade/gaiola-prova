@@ -9,12 +9,6 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform vec2 uv_scale = vec2(1.0, 1.0);
 uniform float emissive = 0.0;
 uniform float hit_flash = 0.0;
-// redes do .glb balançando (pêndulo em torno da linha dos ganchos, em X)
-uniform float sway = 0.0;  // ângulo máximo em radianos (0 = parado)
-uniform float sway_hang_y = 2.21;
-uniform vec4 sway_boost_a = vec4(0.0);  // x0, z0, x1, z1: rede com vulto, balança mais
-uniform vec4 sway_boost_b = vec4(0.0);
-uniform float sway_boost = 1.0;
 
 global uniform vec3 g_lamp_pos;
 global uniform vec4 g_lamp_color;
@@ -39,20 +33,7 @@ varying vec3 v_aff;
 
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
-float sway_in(vec4 r, vec3 p) {
-	return (p.x > r.x && p.x < r.z && p.z > r.y && p.z < r.w) ? 1.0 : 0.0;
-}
-
 void vertex() {
-	if (sway > 0.0) {
-		vec3 mp = VERTEX;
-		float side = floor(mp.x * 0.8 + 0.5);
-		float seg = floor(mp.z / 2.8);
-		float ph = side * 2.1 + seg * 1.7;
-		float boost = mix(1.0, sway_boost, max(sway_in(sway_boost_a, mp), sway_in(sway_boost_b, mp)));
-		float ang = sway * boost * (sin(TIME * (0.9 + 0.15 * boost) + ph) + 0.3 * sin(TIME * 2.3 + ph * 1.3));
-		VERTEX.x += (sway_hang_y - mp.y) * ang;
-	}
 	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	// luz do gabarito do Diretor de Arte: |N.L| / (1 + (d / raio)^2), em espaço sRGB

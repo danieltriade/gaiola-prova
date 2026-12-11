@@ -26,6 +26,9 @@ var model: Dictionary = {}
 var anim: AnimationPlayer
 var mats: Array[ShaderMaterial] = []
 var col: CollisionShape3D
+var voz: AudioStreamPlayer3D  # loop de pingar / respiração
+var step_acc := 0.0
+var raiz_t := 5.0
 
 
 func _ready() -> void:
@@ -61,6 +64,12 @@ func _ready() -> void:
 		sh.position.y = 0.012
 		add_child(sh)
 	t = randf() * 10.0
+	voz = AudioStreamPlayer3D.new()
+	voz.unit_size = 2.5
+	voz.max_distance = 16.0
+	voz.attenuation_filter_cutoff_hz = 20500.0
+	voz.position.y = 1.5
+	add_child(voz)
 
 
 func _play(a: String, speed := 1.0) -> void:
@@ -111,6 +120,7 @@ func wake() -> void:
 		return
 	_set_state("levantar")
 	_play("levantar")
+	_sfx("afo_levantar")
 	rose.emit()
 
 
@@ -249,7 +259,9 @@ func _physics_process(delta: float) -> void:
 		Ps1.animate(parts, t * 4.0, spd01, 0.0, droop + 1.1)
 	velocity.x = vel.x
 	velocity.z = vel.z
+	var before := global_position
 	move_and_slide()
+	_sound(delta, before)
 	if global_position.y < -0.3 or global_position.y > 0.5:
 		push_warning("afogado fora do chão (y=%.2f), recolocado" % global_position.y)
 		global_position.y = 0.0
@@ -264,14 +276,54 @@ func hit(head: bool, dir: Vector3) -> void:
 	hp -= dmg
 	flash = 0.6
 	if hp <= 0:
+		_sfx("afo_morte")
+		if Som.inst:
+			Som.inst.loop(voz, "", 0.3)
 		_set_state("morto")
 		_play("morrer")
 		_set_solid(false)
 		_poca()
 		killed.emit(enemy_id)
 		return
+	if Som.inst:
+		Som.inst.one(Som.inst.pick("afo_dano", 2), self, 3.0, 18.0, 0.9 if head else 0.92, 0.9 if head else 1.04)
 	if state == "segurando":
 		return
 	knock = dir.normalized() * 0.8
 	_set_state("cambalear")
 	_play("levar_dano")
+
+
+# ---------------------------------------------------------------- som
+
+func _sfx(n: String) -> void:
+	if Som.inst:
+		Som.inst.one(n, self, 3.0, 18.0, 0.92, 1.04)
+
+
+## Loop pelo estado (caído pinga, de pé respira), passos a cada 0,6 m e
+## estalo de raízes a cada 4 a 8 s. Chamado todo quadro: só troca quando muda.
+func _sound(delta: float, before: Vector3) -> void:
+	var s := Som.inst
+	if s == null:
+		return
+	var want := ""
+	if state == "caido":
+		want = "afo_pingar_loop"
+	elif state in ["perseguir", "parado", "cambalear", "recuar", "atacar", "segurando"]:
+		want = "afo_respiracao_loop"
+	elif state == "morto":
+		want = String(voz.get_meta("som", ""))  # já em fade
+	if state != "morto":
+		s.loop(voz, want)
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	if state in ["perseguir", "atacar"] and moved > 0.0:
+		step_acc += moved
+		if step_acc >= 0.6:
+			step_acc = 0.0
+			s.one(s.pick("afo_passo_molhado", 4), self, 3.0, 18.0, 0.92, 1.04)
+	if state not in ["caido", "morto", "levantar"]:
+		raiz_t -= delta
+		if raiz_t <= 0.0:
+			raiz_t = randf_range(4.0, 8.0)
+			s.one(s.pick("afo_raizes_estalo", 2), self, 2.0, 12.0, 0.92, 1.04)

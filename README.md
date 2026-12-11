@@ -39,3 +39,13 @@ Tanque: trás + Shift faz meia-volta. R reinicia a sala a qualquer momento. `?fp
 - `scripts/rooms.gd`: o que o .glb não traz (colisão em caixas simples, porta, nome, ambiente). Câmeras, gatilhos, pontos de exame `exam_*`, luzes `luz_*` e pontos de nascimento vêm dos nós do `.glb`. `shaders/ps1.gdshader`: material PS1 (também recorta o magenta das texturas do Diretor de Arte). `scripts/ps1.gd`: carrega os .glb e troca os materiais pelo PS1.
 - Teste ponta a ponta no Chrome headless: `node testes/t_sala.mjs <url> <pasta_prints>` e `node testes/t_estados.mjs <url> <pasta_prints>` (afogado visível em cada estado, sem reposicioná-lo) e `node testes/t_mira.mjs <url> <pasta_prints>` (mira com mouse e teclado) (Node 22).
 - Animações: interpolação linear por padrão; `"animacao_interpolacao": "degrau"` em `dados/prova.json` toca em degrau de 15 qps, como no PS1.
+
+## Rodada 6 (som, agarrão, mira por peso, redes do .glb)
+
+- Som pelo `audio/manifest.json` do Diretor de Áudio (`scripts/som.gd`): volume sugerido e loop de cada arquivo, buses Ambiente/Radio/SFX/Musica, limitador -1 dB, até 16 vozes.
+- No navegador o som só liga no primeiro clique ou tecla (no PC liga direto).
+- Bolero 3D no rádio do convés; quando o afogado levanta o rádio corta (clique de desligar no mesmo ponto), entra o estinger e o rádio não religa (só no R).
+- Enfermeira: `agarrada` em loop durante o agarrão e `soltar` (0,73 s, recuo de 0,6 m por código).
+- Mira: `mirar_baixo`, `mirar_parada` e `mirar_alto` misturadas por peso (`scripts/aim_blend.gd`).
+- Redes `rede_0..7` balançam pelo `extras` do .glb; a do afogado acalma depois que ele levanta.
+- Testes: `testes/t_som.mjs` (12), `t_estados.mjs` (14), `t_mira.mjs` (8), `t_sala.mjs` (35).

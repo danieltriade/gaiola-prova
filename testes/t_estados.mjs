@@ -45,10 +45,11 @@ try {
   await sleep(300);
   s = await P.state();
   ok('agarrando: agarra, no chao e na tela', s.agarrada && s.inimigo_estado === 'segurando' && chao(s) && s.inimigo_na_tela, { anim: s.inimigo_anim, enfermeira: s.enfermeira_anim, hp: s.hp });
-  ok('enfermeira reage ao agarrao (nao fica andando no lugar)', s.enfermeira_anim === 'levar_dano', s.enfermeira_anim);
+  ok('enfermeira reage ao agarrao com a animacao agarrada', s.enfermeira_anim === 'agarrada', s.enfermeira_anim);
   await P.shot(out + '/04_agarrando.png');
-  for (let i = 0; i < 6; i++) { await P.press('KeyE', 60); await sleep(60); }
-  await P.waitFor('window.gaiolaState && !window.gaiolaState.agarrada', 3000).catch(() => {});
+  const viuSoltar = P.waitFor("window.gaiolaState && !window.gaiolaState.agarrada && window.gaiolaState.enfermeira_anim === 'soltar'", 4000).then(() => true).catch(() => false);
+  await viuSoltar;
+  ok('soltura: enfermeira toca soltar ao se livrar', await viuSoltar, (await P.state()).enfermeira_anim);
   // a enfermeira vai para o fundo (C3, olhando de volta) e espera o afogado vir pelo corredor
   await P.cmd('vida:100;tp:0.6,9.6,0'); await sleep(300);
   await P.waitFor('window.gaiolaState && Math.hypot(window.gaiolaState.inimigo_x - 0.6, window.gaiolaState.inimigo_z - 9.6) < 4.6', 20000).catch(() => {});
