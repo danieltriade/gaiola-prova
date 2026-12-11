@@ -58,11 +58,7 @@ func _ready() -> void:
 		anim = model["anim"]
 		mats = model["mats"]
 		# sombra redonda
-		var sh := MeshInstance3D.new()
-		sh.mesh = Ps1.cylinder_mesh(0.36, 0.01, 8)
-		sh.material_override = Ps1.mat("liso", Color(0, 0, 0), 1.0)
-		sh.position.y = 0.012
-		add_child(sh)
+		Ps1.blob_shadow(self, 0.36)
 	t = randf() * 10.0
 	voz = AudioStreamPlayer3D.new()
 	voz.unit_size = 2.5

@@ -58,3 +58,8 @@ Tanque: trás + Shift faz meia-volta. R reinicia a sala a qualquer momento. `?fp
 - Mãos firmes: `scripts/aim_blend.gd` trava todos os ossos na pose do quadro 0 de mirar_baixo/parada/alto (troca em 0,1 s); só a cabeça respira. O balanço vinha do sacar (`mirar`) que se repetia em laço; agora toca uma vez.
 - `t_mira.mjs` (15) mede a mão direita: 0 mm de variação nas três alturas.
 - Enfermeira v3 do Diretor de Arte (poses de mira fixas, sacar termina em mirar_parada, coice volta à pose). A trava de braços por código ficou só como proteção.
+
+## Rodada 9 (modo nítido, opcional)
+
+- `?nitido` no link ou F5 no jogo: imagem 480x360 (em vez de 320x240), tremor de vértice pela metade e sombra suave sob os personagens. Desligado por padrão; o Daniel decide se vira o padrão.
+- Os estudos de cenário pré-renderizado e de visual PS2 ficaram fora do jogo publicado (DEC-013, itens 19 e 20); o código está na Base Central.

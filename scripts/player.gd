@@ -113,11 +113,7 @@ func _ready() -> void:
 			blend = AimBlend.new(skel, anim)
 			anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		muzzle = Ps1.box(self, Vector3.ZERO, Vector3(0.12, 0.12, 0.12), "liso", Color(1.0, 0.85, 0.4), 1.0, 1.0)
-		var sh := MeshInstance3D.new()
-		sh.mesh = Ps1.cylinder_mesh(0.34, 0.01, 8)
-		sh.material_override = Ps1.mat("liso", Color(0, 0, 0), 1.0)
-		sh.position.y = 0.012
-		add_child(sh)
+		Ps1.blob_shadow(self, 0.34)
 		_play("parada")
 	muzzle.visible = false
 

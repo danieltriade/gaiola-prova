@@ -7,6 +7,47 @@ const SHADER := preload("res://shaders/ps1.gdshader")
 
 static var _tex_cache := {}
 static var _shader_2f: Shader
+static var nitido := false  # modo nítido (?nitido ou F5): 480x360, tremor suave, sombra suave
+static var _soft_mat: StandardMaterial3D
+
+
+## Sombra sob o personagem: disco duro (padrão) e mancha suave (modo nítido).
+static func blob_shadow(parent: Node3D, r: float) -> void:
+	var hard := MeshInstance3D.new()
+	hard.mesh = cylinder_mesh(r, 0.01, 8)
+	hard.material_override = mat("liso", Color(0, 0, 0), 1.0)
+	hard.position.y = 0.012
+	hard.add_to_group("sombra_dura")
+	hard.visible = not nitido
+	parent.add_child(hard)
+	if _soft_mat == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0, 0, 0, 0.75))
+		g.set_color(1, Color(0, 0, 0, 0))
+		g.add_point(0.55, Color(0, 0, 0, 0.45))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(0.5, 0.0)
+		gt.width = 32
+		gt.height = 32
+		_soft_mat = StandardMaterial3D.new()
+		_soft_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_soft_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_soft_mat.albedo_texture = gt
+		_soft_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_soft_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var soft := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(r * 3.0, r * 3.0)
+	soft.mesh = q
+	soft.material_override = _soft_mat
+	soft.position.y = 0.015
+	soft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	soft.add_to_group("sombra_suave")
+	soft.visible = nitido
+	parent.add_child(soft)
 
 
 ## Material PS1 com textura gerada por nome.

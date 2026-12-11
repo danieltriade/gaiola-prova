@@ -28,6 +28,7 @@ var exames: Array = []
 var lamp_colors: Array = []
 var flicker_lamp := -1
 var flicker_t := 0.0
+var flicker_k := 1.0
 # estado do mundo (sobrevive à troca de sala)
 var dead_enemies := {}
 var has_key := false
@@ -79,6 +80,9 @@ func _ready() -> void:
 		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
 		if q is String and (q as String).contains("fps"):
 			show_fps = true
+		if q is String and (q as String).contains("nitido"):
+			_set_nitido(true)
+
 	lbl_fps.visible = show_fps
 	som = Som.new()
 	som.name = "Som"
@@ -180,6 +184,7 @@ func _setup_input() -> void:
 		"trocar_controle": [K.call(KEY_T), J.call(JOY_BUTTON_BACK)],
 		"ajuda": [K.call(KEY_F1), K.call(KEY_H)],
 		"mostrar_fps": [K.call(KEY_F3)],
+		"nitido": [K.call(KEY_F5)],
 		"modo_teste": [K.call(KEY_F4), K.call(KEY_TAB)],
 		"efeito_ps1": [K.call(KEY_F2)],
 		"recomecar": [K.call(KEY_R), J.call(JOY_BUTTON_START)],
@@ -271,7 +276,7 @@ func _build_ui() -> void:
 		"Atirar (mirando): clique, Espaço, J ou X/A     Recarregar: Q",
 		"Agarrada: aperte E repetido para se soltar",
 		"T: controle moderno / tanque (trás + Shift = meia-volta)",
-		"F1: esta ajuda   F2: efeito PS1   F3: FPS",
+		"F1: esta ajuda   F2: efeito PS1   F3: FPS   F5: imagem nítida (teste)",
 		"F4 ou Tab: modo de teste (estado e animação)   R: reiniciar a sala",
 	])
 	lbl_debug = _label(16, HORIZONTAL_ALIGNMENT_LEFT, Color(1.0, 0.95, 0.5))
@@ -545,6 +550,18 @@ func _update_camera(keep_dir := true) -> void:
 		player.on_camera_cut(Player.yaw_of(f), keep_dir)
 
 
+## Modo nítido (opção para o Daniel comparar, desligado por padrão): imagem
+## 480x360, tremor de vértice pela metade e sombra suave sob os personagens.
+func _set_nitido(on: bool) -> void:
+	Ps1.nitido = on
+	svp.size = Vector2i(480, 360) if on else RENDER_SIZE
+	RenderingServer.global_shader_parameter_set("g_snap_res", Vector2(640, 480) if on else Vector2(RENDER_SIZE))
+	for n in get_tree().get_nodes_in_group("sombra_dura"):
+		n.visible = not on
+	for n in get_tree().get_nodes_in_group("sombra_suave"):
+		n.visible = on
+
+
 func _wake_enemy() -> void:
 	if enemy_awake:
 		return
@@ -735,7 +752,11 @@ func _process(delta: float) -> void:
 			flicker_t = randf_range(0.04, 0.12) if off else randf_range(0.3, 2.5)
 			var c: Vector4 = lamp_colors[flicker_lamp]
 			var k := 0.25 if off else 1.0
+			flicker_k = k
 			RenderingServer.global_shader_parameter_set(["g_lamp", "g_lamp2", "g_lamp3"][flicker_lamp] + "_color", Vector4(c.x * k, c.y * k, c.z * k, c.w))
+	if Input.is_action_just_pressed("nitido"):
+		_set_nitido(not Ps1.nitido)
+		_prompt("Imagem nítida: " + ("ligada" if Ps1.nitido else "desligada"), 1.5)
 	if Input.is_action_just_pressed("modo_teste"):
 		show_debug = not show_debug
 		lbl_debug.visible = show_debug
@@ -863,6 +884,8 @@ func _js_bridge(delta: float) -> void:
 					RenderingServer.global_shader_parameter_set("g_ps1", float(kv[1]))
 				"linha":
 					linha_do_meio_z = float(kv[1])
+				"nitido":
+					_set_nitido(kv[1] == "1")
 				"teste":
 					show_debug = kv[1] == "1"
 					lbl_debug.visible = show_debug
@@ -908,7 +931,7 @@ func _js_bridge(delta: float) -> void:
 		"inimigo_y": snappedf(en_pos.y, 0.01), "inimigo_anim": en_anim, "inimigo_na_tela": en_vis, "enfermeira_anim": player.anim_name(),
 		"afogado_glb": en_model, "enfermeira_glb": player.anim != null,
 		"fps": snappedf(fps_now, 0.1), "fps_min": snappedf(fps_min, 0.1), "pior_ms": snappedf(frame_ms_max, 0.1),
-		"transicao": transitioning,
+		"transicao": transitioning, "nitido": Ps1.nitido, "resolucao": [svp.size.x, svp.size.y],
 		"som": som.on, "radio": som.tocando(radio_player), "ambiente": som.tocando(som.amb), "sons": som.historico.slice(-12),
 		"som_ouvido": ouvido.is_current(),
 	}
