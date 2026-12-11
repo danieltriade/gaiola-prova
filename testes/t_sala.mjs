@@ -88,12 +88,12 @@ try {
   ok('solta do agarrao', !s.agarrada && s.hp > 0, { hp: s.hp });
   // 2 tiros na cabeça matam
   await P.waitFor('window.gaiolaState && !window.gaiolaState.agarrada', 6000).catch(() => {});
-  await P.cmd(`vida:100;tp:-3.0,0.0,0;inimigo:0.5,0.0,1.57`); await sleep(300);
+  await P.cmd(`congelar:1;vida:100;tp:-3.0,0.0,0;inimigo:0.5,0.0,1.57`); await sleep(700);
   await P.down('KeyK'); await sleep(300); await P.down('KeyW'); await sleep(300);
   s = await P.state();
   ok('mira automatica e mira alta', s.mirando && s.mira === 2 && Math.abs(s.yaw + 1.57) < 0.4, { yaw: s.yaw, mira: s.mira });
   for (let i = 0; i < 2; i++) { await P.down('Space'); await sleep(60); if (i === 0) await P.shot(out + '/06_tiro_cabeca.png'); await sleep(40); await P.up('Space'); await sleep(700); }
-  await P.up('KeyW'); await P.up('KeyK'); await sleep(1500);
+  await P.up('KeyW'); await P.up('KeyK'); await P.cmd('congelar:0'); await sleep(1500);
   s = await P.state();
   ok('2 tiros na cabeca derrubam o afogado', s.inimigo_estado === 'morto', { estado: s.inimigo_estado, hp: s.inimigo_hp, tambor: s.tambor });
   await P.shot(out + '/07_afogado_morto.png');
@@ -140,10 +140,10 @@ try {
     s = await P.state();
     ok('camera C' + (i + 1) + ' pela posicao', s.cam === i, { cam: s.cam });
   }
-  await P.cmd('vida:100;tp:-3.0,0.0,0;inimigo:0.5,0.0,1.57'); await sleep(300);
+  await P.cmd('congelar:1;vida:100;tp:-3.0,0.0,0;inimigo:0.5,0.0,1.57'); await sleep(700);
   await P.down('KeyK'); await sleep(300);
   for (let i = 0; i < 4; i++) { await P.press('Space', 80); await sleep(700); }
-  await P.up('KeyK'); await sleep(1200);
+  await P.up('KeyK'); await P.cmd('congelar:0'); await sleep(1200);
   s = await P.state();
   ok('4 tiros no corpo derrubam o afogado', s.inimigo_estado === 'morto', { estado: s.inimigo_estado, tambor: s.tambor, reserva: s.reserva });
   // comparação sem o efeito
