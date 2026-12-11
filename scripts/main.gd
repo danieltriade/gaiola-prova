@@ -50,6 +50,8 @@ var lbl_dead: Label
 var title_t := 0.0
 var linha_do_meio_z := 8.3
 var lbl_debug: Label
+var aim_mark: Control
+var aim_mark_lbl: Label
 var show_debug := false
 var prompt_t := 0.0
 var show_fps := false
@@ -76,6 +78,11 @@ func _ready() -> void:
 			show_fps = true
 	lbl_fps.visible = show_fps
 	_start_game()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and player:
+		player.mouse_moved((event as InputEventMouseMotion).relative)
 
 
 func _load_data() -> Dictionary:
@@ -144,7 +151,7 @@ func _setup_input() -> void:
 		"mv_esq": [K.call(KEY_A), K.call(KEY_LEFT), J.call(JOY_BUTTON_DPAD_LEFT), A.call(JOY_AXIS_LEFT_X, -1.0)],
 		"mv_dir": [K.call(KEY_D), K.call(KEY_RIGHT), J.call(JOY_BUTTON_DPAD_RIGHT), A.call(JOY_AXIS_LEFT_X, 1.0)],
 		"correr": [K.call(KEY_SHIFT), J.call(JOY_BUTTON_B)],
-		"mirar": [K.call(KEY_K), K.call(KEY_CTRL), M.call(MOUSE_BUTTON_RIGHT), J.call(JOY_BUTTON_RIGHT_SHOULDER), A.call(JOY_AXIS_TRIGGER_LEFT, 1.0)],
+		"mirar": [K.call(KEY_K), M.call(MOUSE_BUTTON_RIGHT), J.call(JOY_BUTTON_RIGHT_SHOULDER), A.call(JOY_AXIS_TRIGGER_LEFT, 1.0)],
 		"acao": [K.call(KEY_SPACE), K.call(KEY_J), K.call(KEY_E), K.call(KEY_ENTER), M.call(MOUSE_BUTTON_LEFT), J.call(JOY_BUTTON_A), A.call(JOY_AXIS_TRIGGER_RIGHT, 1.0)],
 		"recarregar": [K.call(KEY_Q), J.call(JOY_BUTTON_X)],
 		"trocar_controle": [K.call(KEY_T), J.call(JOY_BUTTON_BACK)],
@@ -234,14 +241,30 @@ func _build_ui() -> void:
 		"",
 		"Andar: WASD ou setas      Correr: Shift",
 		"Examinar, pegar, abrir porta: E, Espaço ou clique",
-		"Mirar: segurar botão direito, K ou Ctrl (fica parada)",
-		"Mirando: frente = mira alta (cabeça), trás = mira baixa",
+		"Mirar: segurar botão direito ou K (trava no afogado à frente)",
+		"Mirando: mouse para cima/baixo ou W/S = pernas, corpo, cabeça",
+		"         mouse para os lados ou A/D = girar (solta a trava)",
 		"Atirar (mirando): clique, Espaço ou J     Recarregar: Q",
 		"Agarrada: aperte E repetido para se soltar",
 		"T: controle moderno / tanque (trás + Shift = meia-volta)",
 		"F1: esta ajuda   F2: efeito PS1   F3: FPS",
 		"F4 ou Tab: modo de teste (estado e animação)   R: reiniciar a sala",
 	])
+	aim_mark = Control.new()
+	aim_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for r in [Rect2(-16, -2, 10, 4), Rect2(7, -2, 10, 4), Rect2(-2, -16, 4, 10), Rect2(-2, 7, 4, 10)]:
+		var cr := ColorRect.new()
+		cr.position = r.position
+		cr.size = r.size
+		cr.color = Color(1.0, 0.85, 0.3)
+		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		aim_mark.add_child(cr)
+	aim_mark_lbl = _label(20, HORIZONTAL_ALIGNMENT_LEFT, Color(1.0, 0.85, 0.3))
+	remove_child(aim_mark_lbl)
+	aim_mark_lbl.position = Vector2(20, -14)
+	aim_mark.add_child(aim_mark_lbl)
+	aim_mark.visible = false
+	add_child(aim_mark)
 	lbl_debug = _label(16, HORIZONTAL_ALIGNMENT_LEFT, Color(1.0, 0.95, 0.5))
 	lbl_debug.position = Vector2(16, 12)
 	lbl_debug.size = Vector2(620, 140)
@@ -308,7 +331,30 @@ func _close_text() -> void:
 		f.call()
 
 
+## Marcador da mira: projeta o ponto mirado da câmera ativa para a tela.
+func _update_aim_mark() -> void:
+	aim_mark.visible = false
+	if not player.aiming or active_cam < 0 or text_open:
+		return
+	var cam: Camera3D = cams[active_cam]["cam"]
+	var p := player.aim_point()
+	if cam.is_position_behind(p):
+		return
+	var uv := cam.unproject_position(p)  # em pixels do quadro de 320x240
+	var k := minf(size.x / RENDER_SIZE.x, size.y / RENDER_SIZE.y)
+	var off := (size - Vector2(RENDER_SIZE) * k) * 0.5
+	aim_mark.position = off + uv * k
+	var col: Color = [Color(0.6, 0.85, 1.0), Color(1.0, 0.85, 0.3), Color(1.0, 0.35, 0.3)][player.aim_level]
+	for c in aim_mark.get_children():
+		if c is ColorRect:
+			(c as ColorRect).color = col
+	aim_mark_lbl.label_settings.font_color = col
+	aim_mark_lbl.text = player.aim_part() + ("" if player.aim_target else " (sem alvo)")
+	aim_mark.visible = true
+
+
 func _update_hud() -> void:
+	_update_aim_mark()
 	var st := "Bem"
 	var col := Color(0.55, 0.85, 0.5)
 	if player.hp <= player.max_hp / 3:
@@ -319,7 +365,7 @@ func _update_hud() -> void:
 		col = Color(0.95, 0.8, 0.3)
 	var mira := ""
 	if player.aiming:
-		mira = "    Mira: " + ["baixa", "meio", "alta"][player.aim_level]
+		mira = "    Mira: " + player.aim_part()
 	lbl_status.text = "%s    Balas: %d + %d%s%s" % [st, player.cylinder, player.reserve, "    Chave" if has_key else "", mira]
 	lbl_status.label_settings.font_color = col
 	lbl_mode.text = "Controle: %s  [T]" % ("tanque" if player.tank else "moderno")
@@ -443,6 +489,15 @@ func _build_room(parent: Node3D, r: Dictionary) -> void:
 	var inst: Node3D = m["model"]
 	(m["root"] as Node3D).remove_child(inst)
 	parent.add_child(inst)  # a sala fica nas coordenadas do .glb, sem girar
+	# redes e cordas balançam devagar; as duas com vulto, um pouco mais ("e não há vento")
+	var sw: Dictionary = data.get("redes_balanco", {})
+	for mm in m["mats"]:
+		var nm := String((mm as ShaderMaterial).get_meta("nome", ""))
+		if nm.begins_with("rede_") or nm == "corda":
+			mm.set_shader_parameter("sway", deg_to_rad(float(sw.get("angulo_graus", 2.0))))
+			mm.set_shader_parameter("sway_boost", float(sw.get("com_vulto_multiplicador", 2.2)))
+			mm.set_shader_parameter("sway_boost_a", Vector4(-2.4, 6.5, -1.3, 9.1))
+			mm.set_shader_parameter("sway_boost_b", Vector4(1.3, 3.7, 2.4, 6.3))
 	room_markers.clear()
 	for n in inst.get_children():
 		room_markers[String(n.name)] = n
@@ -795,7 +850,7 @@ func _js_bridge(delta: float) -> void:
 	var st := {
 		"sala": room_id, "cam": active_cam, "x": snappedf(p.x, 0.01), "z": snappedf(p.z, 0.01),
 		"yaw": snappedf(player.rotation.y, 0.01), "hp": player.hp, "tambor": player.cylinder, "reserva": player.reserve,
-		"mirando": player.aiming, "mira": player.aim_level, "tanque": player.tank, "morta": player.dead, "agarrada": player.grabbed,
+		"mirando": player.aiming, "mira": player.aim_level, "alvo_travado": player.aim_target != null, "mira_pitch": snappedf(player.aim_pitch, 0.01), "marcador": aim_mark.visible, "tanque": player.tank, "morta": player.dead, "agarrada": player.grabbed,
 		"chave": has_key, "afogado_acordado": enemy_awake, "texto": text_label.text if text_open else "",
 		"exame_perto": near_exam.get("id", ""), "porta_perto": not near_door.is_empty(),
 		"inimigo_hp": en_hp, "inimigo_estado": en_state, "inimigo_x": snappedf(en_pos.x, 0.01), "inimigo_z": snappedf(en_pos.z, 0.01),

@@ -17,7 +17,10 @@ const BACK := 1.0
 const TURN := 2.8
 const TURN_AIM := 2.0
 const QUICK_TURN_TIME := 0.35
-const AIM_HEIGHTS := [0.55, 1.15, 1.55]  # baixo, meio, alto (altura do alvo)
+const AIM_HEIGHTS := [0.5, 1.1, 1.6]  # pernas, corpo, cabeça (altura do ponto mirado no alvo)
+const AIM_PARTS := ["pernas", "corpo", "cabeça"]
+const AIM_MOUSE_STEP := 45.0  # pixels de mouse para subir ou descer um nível
+const AIM_MOUSE_TURN := 0.004  # radianos por pixel
 
 var cfg: Dictionary = {}
 var walk := 2.0
@@ -31,7 +34,12 @@ var cylinder := 6
 var cylinder_max := 6
 var reserve := 0
 var aiming := false
-var aim_level := 1  # 0 baixo, 1 meio, 2 alto
+var aim_level := 1  # 0 pernas, 1 corpo, 2 cabeça
+var aim_target: Node3D  # inimigo travado pela mira automática
+var aim_pitch := 0.0
+var mouse_dx := 0.0
+var mouse_dy := 0.0
+var tilt: AimTilt
 var dead := false
 var grabbed := false
 var grab_t := 0.0
@@ -100,6 +108,8 @@ func _ready() -> void:
 		if sk.size() > 0:
 			skel = sk[0]
 			muzzle_bone = skel.find_bone("boca_cano")
+			tilt = AimTilt.new(skel)
+			anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		muzzle = Ps1.box(self, Vector3.ZERO, Vector3(0.12, 0.12, 0.12), "liso", Color(1.0, 0.85, 0.4), 1.0, 1.0)
 		var sh := MeshInstance3D.new()
 		sh.mesh = Ps1.cylinder_mesh(0.34, 0.01, 8)
@@ -108,6 +118,23 @@ func _ready() -> void:
 		add_child(sh)
 		_play("parada")
 	muzzle.visible = false
+
+
+## Chamado pela raiz (a protagonista fica dentro do SubViewport, que não recebe
+## o mouse direto).
+func mouse_moved(rel: Vector2) -> void:
+	if aiming:
+		mouse_dx += rel.x
+		mouse_dy += rel.y
+
+
+func _process(delta: float) -> void:
+	if anim and anim.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		if tilt:
+			tilt.restore()
+		anim.advance(delta)
+		if tilt:
+			tilt.apply()
 
 
 func _play(a: String, speed := 1.0) -> void:
@@ -250,8 +277,13 @@ func _physics_process(delta: float) -> void:
 	var run := Input.is_action_pressed("correr")
 	var want_aim := Input.is_action_pressed("mirar")
 	if want_aim and not aiming and stagger <= 0.0:
+		aim_level = 1
+		mouse_dx = 0.0
+		mouse_dy = 0.0
 		_auto_target()
 	aiming = want_aim and stagger <= 0.0 and quick_turn <= 0.0
+	if not aiming:
+		aim_target = null
 	if Input.is_action_just_pressed("recarregar"):
 		_reload()
 	var vel := Vector3.ZERO
@@ -263,8 +295,35 @@ func _physics_process(delta: float) -> void:
 		quick_turn -= delta
 		rotation.y += PI * delta / QUICK_TURN_TIME
 	elif aiming:
-		rotation.y -= v.x * TURN_AIM * delta
-		aim_level = 2 if v.y > 0.5 else (0 if v.y < -0.5 else 1)
+		# altura: W/S ou mouse para cima/baixo, um nível por vez (fica onde parou)
+		if Input.is_action_just_pressed("mv_frente"):
+			aim_level = mini(aim_level + 1, 2)
+		if Input.is_action_just_pressed("mv_tras"):
+			aim_level = maxi(aim_level - 1, 0)
+		if mouse_dy <= -AIM_MOUSE_STEP:
+			aim_level = mini(aim_level + 1, 2)
+			mouse_dy = 0.0
+		elif mouse_dy >= AIM_MOUSE_STEP:
+			aim_level = maxi(aim_level - 1, 0)
+			mouse_dy = 0.0
+		# giro: A/D ou mouse para os lados; girar solta a trava do alvo
+		# mouse: zona morta de 30 px para o tremor lateral ao subir/descer não girar
+		var mturn := 0.0
+		if absf(mouse_dx) > 30.0:
+			mturn = (mouse_dx - signf(mouse_dx) * 30.0) * AIM_MOUSE_TURN
+			mouse_dx = signf(mouse_dx) * 30.0
+		mouse_dx = move_toward(mouse_dx, 0.0, 40.0 * delta)
+		mouse_dy = move_toward(mouse_dy, 0.0, 30.0 * delta)
+		var turn := -v.x * TURN_AIM * delta - mturn
+		if absf(turn) > 0.0001:
+			aim_target = null
+			rotation.y += turn
+		elif aim_target and is_instance_valid(aim_target) and aim_target.is_targetable():
+			var dd := aim_target.global_position - global_position
+			dd.y = 0
+			rotation.y = rotate_toward(rotation.y, yaw_of(dd), 6.0 * delta)
+		else:
+			aim_target = null
 		if Input.is_action_just_pressed("acao") and fire_cd <= 0.0:
 			_fire()
 	elif tank:
@@ -294,6 +353,15 @@ func _physics_process(delta: float) -> void:
 
 
 func _animate(delta: float, spd: float, run: bool) -> void:
+	var want_pitch := 0.0
+	if aiming:
+		var p := aim_point()
+		var from := global_position + Vector3(0, 1.2, 0)  # altura do cano na pose de mira
+		var hz := Vector2(p.x - from.x, p.z - from.z).length()
+		want_pitch = clampf(atan2(p.y - from.y, maxf(hz, 0.5)), -0.6, 0.45)
+	aim_pitch = move_toward(aim_pitch, want_pitch, 2.5 * delta)
+	if tilt:
+		tilt.pitch = aim_pitch
 	if anim:
 		if stagger > 0.0 and anim.current_animation == "levar_dano":
 			return
@@ -320,6 +388,19 @@ func _animate(delta: float, spd: float, run: bool) -> void:
 		phase = lerpf(phase, roundf(phase / PI) * PI, delta * 10.0)
 
 
+## Ponto mirado: no alvo travado, a altura da parte escolhida; sem alvo, a
+## mesma altura a 3 m à frente.
+func aim_point() -> Vector3:
+	var h: float = AIM_HEIGHTS[aim_level]
+	if aim_target and is_instance_valid(aim_target):
+		return aim_target.global_position + Vector3(0, h, 0)
+	return global_position + facing() * 3.0 + Vector3(0, h, 0)
+
+
+func aim_part() -> String:
+	return AIM_PARTS[aim_level]
+
+
 func _auto_target() -> void:
 	var best: Node3D = null
 	var best_d := 10.0
@@ -332,6 +413,7 @@ func _auto_target() -> void:
 		if dist < best_d and facing().angle_to(d) < deg_to_rad(100):
 			best = e
 			best_d = dist
+	aim_target = best
 	if best:
 		var dd := best.global_position - global_position
 		rotation.y = yaw_of(dd)
@@ -348,9 +430,8 @@ func _fire() -> void:
 	fire_cd = 0.5
 	flash = 1.0
 	shot_t = 0.25
-	var h: float = AIM_HEIGHTS[aim_level]
-	var from := global_position + Vector3(0, 1.3, 0)
-	var to := global_position + facing() * 16.0 + Vector3(0, h, 0)
+	var from := global_position + Vector3(0, 1.35, 0)
+	var to := from + (aim_point() - from).normalized() * 16.0
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 4, [get_rid()])
 	var res := get_world_3d().direct_space_state.intersect_ray(q)
 	var hit := false

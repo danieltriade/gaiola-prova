@@ -58,6 +58,8 @@ static func load_model(path: String, loops: Array) -> Dictionary:
 				if ex is Dictionary and (ex as Dictionary).get("emissivo", 0) == 1:
 					emi = 1.0
 			var m := mat_tex(tex, tint, emi, two)
+			if src:
+				m.set_meta("nome", src.resource_name)
 			mi.set_surface_override_material(i, m)
 			mats.append(m)
 	var ap: AnimationPlayer = null

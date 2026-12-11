@@ -48,6 +48,7 @@ export async function page(b, { w = 960, h = 720 } = {}) {
   P.up = (code) => P.key(code, 'keyUp');
   P.press = async (code, ms = 120) => { await P.down(code); await sleep(ms); await P.up(code); };
   P.click = async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await s('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
+  P.mouse = async (type, x, y, button = 'none') => s('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? (button === 'none' ? 'none' : button) : button, buttons: button === 'right' && type !== 'mouseReleased' ? 2 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 });
   P.shot = async (file) => { const r = await s('Page.captureScreenshot', { format: 'png' }); writeFileSync(file, Buffer.from(r.data, 'base64')); };
   P.waitFor = async (expr, ms = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await P.eval(expr)) return true; } catch (e) {} await sleep(200); } throw new Error('timeout: ' + expr); };
   return P;

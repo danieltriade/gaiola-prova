@@ -16,7 +16,8 @@
     "linha_do_meio_z",
     "protagonista.animacao_andar_m_s",
     "protagonista.animacao_correr_m_s",
-    "afogado.animacao_andar_m_s"
+    "afogado.animacao_andar_m_s",
+    "redes_balanco"
   ],
   "protagonista": {
     "vida": 100,
@@ -56,5 +57,9 @@
     "porta_abre": "A chave de ferro gira com esforço."
   },
   "animacao_interpolacao": "linear",
-  "_leia_interpolacao": "animacao_interpolacao: \"linear\" (padrão, suave) ou \"degrau\" (15 qps em degrau, como no PS1)."
+  "_leia_interpolacao": "animacao_interpolacao: \"linear\" (padrão, suave) ou \"degrau\" (15 qps em degrau, como no PS1).",
+  "redes_balanco": {
+    "angulo_graus": 2.0,
+    "com_vulto_multiplicador": 2.2
+  }
 }
