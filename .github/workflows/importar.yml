@@ -13,7 +13,6 @@ on:
         required: true
 permissions:
   contents: write
-  actions: write
 jobs:
   importar:
     runs-on: ubuntu-latest
@@ -24,17 +23,15 @@ jobs:
           URL: ${{ inputs.url }}
           SHA: ${{ inputs.sha256 }}
           MSG: ${{ inputs.mensagem }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           echo "::add-mask::$URL"
           curl -sSfL -o "$RUNNER_TEMP/p.tgz" "$URL"
           echo "$SHA  $RUNNER_TEMP/p.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/p.tgz" -C .
-          git rm -q .github/workflows/importar.yml
           git config user.name "Daniel Tríade"
           git config user.email "346521101+danieltriade@users.noreply.github.com"
           git add -A
+          git status --short
           git commit -q -m "$MSG"
           git push origin HEAD:main
           git log -1 --format='%H %ae %ce'
-          gh workflow run pages.yml --ref main
