@@ -1,3 +1,6 @@
 .godot/
 /build/
 *.tmp
+# texturas extraídas na importação dos .glb (o Godot recria)
+arte/*.png
+arte/*.png.import

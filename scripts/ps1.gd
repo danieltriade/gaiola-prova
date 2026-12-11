@@ -6,16 +6,90 @@ extends RefCounted
 const SHADER := preload("res://shaders/ps1.gdshader")
 
 static var _tex_cache := {}
+static var _shader_2f: Shader
 
 
-## Material PS1. tile = metros por repetição da textura.
-static func mat(tex_name: String, tint := Color.WHITE, emissive := 0.0) -> ShaderMaterial:
+## Material PS1 com textura gerada por nome.
+static func mat(tex_name: String, tint := Color.WHITE, emissive := 0.0, two_sided := false) -> ShaderMaterial:
+	return mat_tex(texture(tex_name), tint, emissive, two_sided)
+
+
+## Material PS1 com uma textura qualquer (ex.: a que vem no .glb).
+static func mat_tex(tex: Texture2D, tint := Color.WHITE, emissive := 0.0, two_sided := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = SHADER
-	m.set_shader_parameter("tex", texture(tex_name))
+	if two_sided:
+		if _shader_2f == null:
+			_shader_2f = Shader.new()
+			_shader_2f.code = SHADER.code.replace("cull_back", "cull_disabled")
+		m.shader = _shader_2f
+	else:
+		m.shader = SHADER
+	m.set_shader_parameter("tex", tex if tex else texture("liso"))
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("emissive", emissive)
 	return m
+
+
+## Carrega um .glb do Diretor de Arte e troca os materiais pelo material PS1.
+## Devolve {} se o arquivo não existir (aí o jogo usa o boneco de caixas).
+## O modelo olha para +Z; o jogo usa -Z como frente, então o visual gira 180 graus.
+static func load_model(path: String, loops: Array) -> Dictionary:
+	if not ResourceLoader.exists(path):
+		return {}
+	var inst: Node3D = (load(path) as PackedScene).instantiate()
+	var mats: Array[ShaderMaterial] = []
+	for n in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n
+		for i in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(i)
+			var tex: Texture2D = null
+			var tint := Color.WHITE
+			var two := false
+			var emi := 0.0
+			if src is BaseMaterial3D:
+				tex = (src as BaseMaterial3D).albedo_texture
+				tint = (src as BaseMaterial3D).albedo_color
+				two = (src as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED
+			if src and src.has_meta("extras"):
+				var ex: Variant = src.get_meta("extras")
+				if ex is Dictionary and (ex as Dictionary).get("emissivo", 0) == 1:
+					emi = 1.0
+			var m := mat_tex(tex, tint, emi, two)
+			mi.set_surface_override_material(i, m)
+			mats.append(m)
+	var ap: AnimationPlayer = null
+	var aps := inst.find_children("*", "AnimationPlayer", true, false)
+	if aps.size() > 0:
+		ap = aps[0]
+		for a in ap.get_animation_list():
+			ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR if a in loops else Animation.LOOP_NONE
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	visual.rotation.y = PI
+	visual.add_child(inst)
+	return {"root": visual, "anim": ap, "mats": mats, "model": inst}
+
+
+## Rede de dormir: tira curva (catenária simples) entre dois ganchos no eixo Z.
+## Origem na linha dos ganchos, no meio do comprimento.
+static func hammock_mesh(length: float, width: float, sag: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 8
+	for i in seg:
+		var a0 := float(i) / seg
+		var a1 := float(i + 1) / seg
+		var z0 := (a0 - 0.5) * length
+		var z1 := (a1 - 0.5) * length
+		var y0 := -sag * (1.0 - pow(2.0 * a0 - 1.0, 2.0))
+		var y1 := -sag * (1.0 - pow(2.0 * a1 - 1.0, 2.0))
+		var q := [Vector3(-width * 0.5, y0, z0), Vector3(width * 0.5, y0, z0), Vector3(width * 0.5, y1, z1), Vector3(-width * 0.5, y1, z1)]
+		var uv := [Vector2(0, a0 * length), Vector2(width, a0 * length), Vector2(width, a1 * length), Vector2(0, a1 * length)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(uv[k] / 0.6)
+			st.add_vertex(q[k])
+	return st.commit()
 
 
 ## Caixa com UV em metros (tile = metros por repetição) e faces subdivididas
@@ -233,6 +307,43 @@ static func texture(tex_name: String) -> Texture2D:
 					img.set_pixel(x, y, c)
 		"liso":
 			img.fill(Color.WHITE)
+		"rede":
+			img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
+			for y in 32:
+				for x in 32:
+					var on := (x + y) % 8 < 2 or (x - y + 64) % 8 < 2
+					var c := Color(0.62, 0.5, 0.36).darkened(rng.randf() * 0.25)
+					if (y / 8) % 3 == 1:
+						c = c.lerp(Color(0.55, 0.2, 0.18), 0.5)
+					img.set_pixel(x, y, c if on else Color(0, 0, 0, 0))
+		"lona":
+			for y in 32:
+				for x in 32:
+					img.set_pixel(x, y, Color(0.3, 0.32, 0.24).darkened(rng.randf() * 0.25 + 0.1 * sin(x * 0.5 + y * 0.2)))
+		"lodo":
+			img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
+			for y in 32:
+				for x in 32:
+					var d := Vector2(x - 16, y - 16).length() + rng.randf() * 6.0
+					img.set_pixel(x, y, Color(0.06, 0.08, 0.05, 1.0) if d < 14 else Color(0, 0, 0, 0))
+		"quadro":
+			for y in 32:
+				for x in 32:
+					var c := Color(0.1, 0.13, 0.11).lightened(rng.randf() * 0.05)
+					if x < 2 or x > 29 or y < 2 or y > 29:
+						c = Color(0.35, 0.24, 0.14)
+					elif y % 7 == 4 and x > 4 and x < 4 + (y * 7) % 20 + 6:
+						c = Color(0.8, 0.8, 0.75)
+					elif x > 22 and (x + y) % 5 == 0 and y > 6:
+						c = Color(0.85, 0.85, 0.8)
+					img.set_pixel(x, y, c)
+		"mala":
+			for y in 32:
+				for x in 32:
+					var c := Color(0.38, 0.2, 0.12).darkened(rng.randf() * 0.2)
+					if y % 16 < 2 or x % 16 == 0:
+						c = Color(0.6, 0.5, 0.3)
+					img.set_pixel(x, y, c)
 		_:  # "pano": ruído claro, usado com tint
 			for y in 32:
 				for x in 32:

@@ -1,0 +1,58 @@
+{
+  "_leia": "Valores da sala de prova (spec do Game Designer v0.1). Os listados em _placeholder ainda estão em ajuste. Alterar aqui não exige mexer no código. As velocidades de animação (animacao_*_m_s) são as do Diretor de Arte: a animação toca acelerada na proporção velocidade da spec / velocidade da animação, para o pé não deslizar.",
+  "_placeholder": [
+    "afogado.vida",
+    "afogado.dano_tiro_corpo",
+    "afogado.dano_tiro_cabeca",
+    "afogado.velocidade_m_s",
+    "afogado.alcance_agarrar_m",
+    "afogado.agarrao_duracao_s",
+    "afogado.agarrao_dano_por_s",
+    "afogado.mordida_dano",
+    "afogado.soltar_por_toque_s",
+    "protagonista.andar_m_s",
+    "protagonista.correr_m_s",
+    "mala_balas",
+    "linha_do_meio_x",
+    "protagonista.animacao_andar_m_s",
+    "protagonista.animacao_correr_m_s",
+    "afogado.animacao_andar_m_s"
+  ],
+  "protagonista": {
+    "vida": 100,
+    "andar_m_s": 2.0,
+    "correr_m_s": 3.5,
+    "tambor": 6,
+    "balas_no_tambor_inicio": 6,
+    "balas_reserva_inicio": 0,
+    "animacao_andar_m_s": 0.875,
+    "animacao_correr_m_s": 2.13
+  },
+  "afogado": {
+    "vida": 4,
+    "dano_tiro_corpo": 1,
+    "dano_tiro_cabeca": 2,
+    "velocidade_m_s": 1.0,
+    "visao_m": 9.0,
+    "alcance_agarrar_m": 0.8,
+    "mordida_dano": 20,
+    "agarrao_duracao_s": 1.5,
+    "agarrao_dano_por_s": 15,
+    "soltar_por_toque_s": 0.2,
+    "espera_depois_do_agarrao_s": 2.0,
+    "animacao_andar_m_s": 0.45
+  },
+  "mala_balas": 2,
+  "linha_do_meio_x": 0.0,
+  "textos": {
+    "redes": "Dezenas de redes, uma ao lado da outra. Ontem eram famílias. Esta ainda balança, e não há vento.",
+    "radio": "Um bolero com chiado. Alguém deixou ligado para ninguém ficar sozinho. Pelo visto, adiantou pouco.",
+    "trilha": "Lodo e água do rio, o rastro vai da escotilha até debaixo das redes. Alguém foi arrastado. Ou algo veio sozinho.",
+    "mala": "Uma chave de ferro, ainda úmida, no meio de camisas dobradas. Dobradas por quem tinha tempo de dobrar.",
+    "mala_balas": "No fundo da mala, 2 balas soltas.",
+    "mala_vazia": "Só camisas dobradas.",
+    "quadro": "Manaus, Itacoatiara, Parintins. Ao lado, riscos de giz que ninguém deveria ter feito.",
+    "porta_trancada": "Trancada. A fechadura é de ferro e pede uma chave pesada.",
+    "porta_abre": "A chave de ferro gira com esforço."
+  }
+}

@@ -41,6 +41,14 @@ g_lamp_color={
 "type": "vec4",
 "value": Vector4(1, 0.8, 0.5, 9)
 }
+g_lamp2_pos={
+"type": "vec3",
+"value": Vector3(0, 2.8, 0)
+}
+g_lamp2_color={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
 g_player_pos={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

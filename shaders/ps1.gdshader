@@ -12,6 +12,8 @@ uniform float hit_flash = 0.0;
 
 global uniform vec3 g_lamp_pos;
 global uniform vec4 g_lamp_color;
+global uniform vec3 g_lamp2_pos;
+global uniform vec4 g_lamp2_color;
 global uniform vec3 g_player_pos;
 global uniform float g_flash;
 global uniform vec4 g_ambient;
@@ -29,15 +31,19 @@ const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0
 void vertex() {
 	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// atenuação do gabarito do Diretor de Arte: 1 / (1 + (d / raio)^2)
 	vec3 L = g_lamp_pos - wpos;
 	float dl = max(length(L), 0.001);
-	float lamp = max(dot(wn, L / dl), 0.0) * clamp(1.0 - dl / g_lamp_color.a, 0.0, 1.0);
+	float lamp = max(dot(wn, L / dl), 0.0) / (1.0 + pow(dl / g_lamp_color.a, 2.0));
+	vec3 L2 = g_lamp2_pos - wpos;
+	float dl2 = max(length(L2), 0.001);
+	float lamp2 = max(dot(wn, L2 / dl2), 0.0) / (1.0 + pow(dl2 / g_lamp2_color.a, 2.0));
 	vec3 P = g_player_pos + vec3(0.0, 1.4, 0.0) - wpos;
 	float dp = max(length(P), 0.001);
 	float facing = max(dot(wn, P / dp), 0.0);
 	float near_p = facing * clamp(1.0 - dp / 3.0, 0.0, 1.0);
 	float fl = g_flash * facing * clamp(1.0 - dp / 7.0, 0.0, 1.0);
-	vec3 light = g_ambient.rgb + g_lamp_color.rgb * lamp * 1.5 + vec3(0.30, 0.28, 0.26) * near_p + vec3(1.8, 1.4, 0.8) * fl;
+	vec3 light = g_ambient.rgb + g_lamp_color.rgb * lamp * 1.5 + g_lamp2_color.rgb * lamp2 * 1.5 + vec3(0.30, 0.28, 0.26) * near_p + vec3(1.8, 1.4, 0.8) * fl;
 	v_light = mix(light, vec3(1.0), emissive) + vec3(hit_flash);
 	vec4 vpos = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	v_fog = clamp((-vpos.z - g_fog_range.x) / max(g_fog_range.y - g_fog_range.x, 0.01), 0.0, 1.0);
@@ -53,7 +59,13 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = v_aff.xy / v_aff.z;
-	vec4 t = texture(tex, uv) * tint;
+	vec4 t0 = texture(tex, uv);
+	// recorte: alfa baixo ou magenta (convenção do Diretor de Arte para vazado)
+	bool magenta = t0.r > 0.6 && t0.b > 0.6 && t0.g < 0.35 && t0.r - t0.g > 0.45;
+	vec4 t = t0 * tint;
+	if (t.a < 0.5 || magenta) {
+		discard;
+	}
 	vec3 c = t.rgb * v_light;
 	c = mix(c, g_fog_color.rgb, v_fog);
 	if (g_ps1 > 0.5) {
