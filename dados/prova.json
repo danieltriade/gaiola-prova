@@ -30,8 +30,8 @@
     "tambor": 6,
     "balas_no_tambor_inicio": 6,
     "balas_reserva_inicio": 0,
-    "animacao_andar_m_s": 0.875,
-    "animacao_correr_m_s": 2.48
+    "animacao_andar_m_s": 0.98,
+    "animacao_correr_m_s": 2.4
   },
   "afogado": {
     "vida": 4,
@@ -47,7 +47,7 @@
     "agarrao_dano_por_s": 15,
     "soltar_por_toque_s": 0.2,
     "espera_depois_do_agarrao_s": 2.0,
-    "animacao_andar_m_s": 0.38,
+    "animacao_andar_m_s": 0.45,
     "agarrao_distancia_m": 0.9
   },
   "mala_balas": 2,
