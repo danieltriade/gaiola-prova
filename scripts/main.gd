@@ -26,6 +26,8 @@ var door_node: Node3D
 ## (antes 68 graus, ficava escura em primeiro plano na segunda câmera).
 const PORTA_ABERTA_GRAUS := 170.0
 var afogado_lente_min := 99.0  # menor distância (no chão) do afogado de pé até a lente ativa, para os testes
+var afogado_lente_min_corte := 99.0  # idem, só no 1,5 s depois de um corte de câmera (ele pode já estar dentro do disco)
+var t_corte := -99.0
 var room_markers: Dictionary = {}
 var portas: Array = []
 var exames: Array = []
@@ -636,6 +638,7 @@ func _update_camera(keep_dir := true) -> void:
 		idx = 0
 	if idx != active_cam:
 		active_cam = idx
+		t_corte = t_game
 		var cam: Camera3D = cams[idx]["cam"]
 		cam.current = true
 		var f := -cam.global_basis.z
@@ -900,7 +903,10 @@ func _process(delta: float) -> void:
 		if en0 and active_cam >= 0:
 			en0.lente = (cams[active_cam]["cam"] as Camera3D).global_position
 			if en0.state not in ["caido", "morto", "levantar"]:
-				afogado_lente_min = minf(afogado_lente_min, en0.dist_lente())
+				if t_game - t_corte > 1.5:
+					afogado_lente_min = minf(afogado_lente_min, en0.dist_lente())
+				else:
+					afogado_lente_min_corte = minf(afogado_lente_min_corte, en0.dist_lente())
 		if room_id == "sala1" and not enemy_awake and player.global_position.z > linha_do_meio_z:
 			_wake_enemy()
 		near_door = {}
@@ -1066,6 +1072,7 @@ func _js_bridge(delta: float) -> void:
 		st["inimigo_yaw"] = snappedf(e0.rotation.y, 0.01)
 		st["inimigo_dist_lente"] = snappedf(e0.dist_lente(), 0.01)
 		st["afogado_lente_min"] = snappedf(afogado_lente_min, 0.01)
+		st["afogado_lente_min_corte"] = snappedf(afogado_lente_min_corte, 0.01)
 		st["afogado_boca_graus"] = snappedf(e0.boca_graus(), 0.1)
 		var sks := e0.find_children("*", "Skeleton3D", true, false)
 		if not sks.is_empty():

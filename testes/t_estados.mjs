@@ -78,7 +78,8 @@ try {
   ok('morto: continua no chao depois de 4 s', chao(s), { y: s.inimigo_y });
   await P.cmd('ps1:0'); await sleep(400); await P.shot(out + '/05b_morto_sem_ps1.png'); await P.cmd('ps1:1');
   // reiniciar a sala com R
-  const lenteMin0 = (await P.state()).afogado_lente_min;
+  const sL = await P.state(); const lenteMin0 = sL.afogado_lente_min;
+  ok('logo depois de um corte: afogado nunca colado na lente (2,0 m ou mais)', sL.afogado_lente_min_corte >= 2.0, { menor_m: sL.afogado_lente_min_corte });
   await P.press('KeyR'); await sleep(1500);
   s = await P.state();
   const lenteMin = lenteMin0;
@@ -90,7 +91,7 @@ try {
   s = await P.state();
   ok('passar de z 8,3 levanta o afogado', s.afogado_acordado, { z: s.z });
   // rodada 12c: o afogado de pé nunca chegou a menos de 2,5 m (no chão) da lente ativa em toda a perseguição acima
-  ok('afogado nunca a menos de 2,5 m da lente ativa', lenteMin >= 2.5, { menor_m: lenteMin });
+  ok('afogado nunca se aproxima a menos de 2,5 m da lente ativa', lenteMin >= 2.5, { menor_m: lenteMin });
   R.errors = P.errors; R.bad = P.bad;
   ok('sem erros no console', P.errors.length === 0, P.errors.slice(0, 5));
 } finally {

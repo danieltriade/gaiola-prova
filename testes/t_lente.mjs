@@ -44,7 +44,9 @@ try {
   }
   const s = await P.state();
   const vis = R.amostras.filter((a) => a.estado !== 'morto').length;
-  ok('afogado de pé nunca a menos de 2,5 m da lente ativa', s.afogado_lente_min >= 2.5, { menor_m: s.afogado_lente_min, amostras: vis });
+  ok('afogado de pé nunca se aproxima a menos de 2,5 m da lente ativa', s.afogado_lente_min >= 2.5, { menor_m: s.afogado_lente_min, amostras: vis });
+  // no 1,5 s depois de um corte ele pode já estar dentro do disco da câmera nova e só anda para fora
+  ok('logo depois de um corte: nunca colado na lente (2,0 m ou mais)', s.afogado_lente_min_corte >= 2.0, { menor_m: s.afogado_lente_min_corte });
   ok('afogado continua perseguindo (não fica preso no disco)', new Set(R.amostras.map((a) => a.cam)).size === 3 && R.amostras.some((a) => a.estado === 'segurando' || a.estado === 'atacar'), { cameras: [...new Set(R.amostras.map((a) => a.cam))] });
   ok('sem erros no console', P.errors.length === 0, P.errors.slice(0, 5));
 } finally {
