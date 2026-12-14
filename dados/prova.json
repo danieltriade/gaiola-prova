@@ -49,7 +49,7 @@
     "soltar_por_toque_s": 0.2,
     "espera_depois_do_agarrao_s": 2.0,
     "animacao_andar_m_s": 0.45,
-    "agarrao_distancia_m": 0.9,
+    "agarrao_distancia_m": 0.68,
     "lente_raio_m": 2.6
   },
   "mala_balas": 2,
@@ -72,16 +72,16 @@
     "rede_vazia_multiplicador": 0.35
   },
   "cameras": {
-    "_leia": "Enquadramento das câmeras fixas (rodada 12a), no lugar do que vem do .glb: posição e ponto para onde a câmera olha, em metros nas coordenadas do .glb, e campo de visão vertical em graus. Critério: em nenhum ponto andável da zona a protagonista fica a menos de 2,5 m da lente (na enfermaria, 2,5 m até o peito; a sala tem 3,6 x 3,2 m) nem com a cabeça ou o corpo fora do quadro. A enfermaria usa duas câmeras em cantos opostos e vale a mais longe da protagonista. Apagar uma entrada volta ao enquadramento do .glb. Rodada 12c: C1 foi para o fundo (sobre a porta da enfermaria) e C3 para a frente (canto esquerdo da entrada), as duas com 40 graus; assim o disco em volta da lente ativa, onde o afogado não entra (afogado.lente_raio_m), fica sempre na ponta oposta à protagonista e nunca corta o caminho dele até ela. A segunda câmera da enfermaria olha mais para a esquerda e a porta abre encostada na parede.",
+    "_leia": "Enquadramento das câmeras fixas (rodada 12a), no lugar do que vem do .glb: posição e ponto para onde a câmera olha, em metros nas coordenadas do .glb, e campo de visão vertical em graus. Critério: em nenhum ponto andável da zona a protagonista fica a menos de 2,5 m da lente (na enfermaria, 2,5 m até o peito; a sala tem 3,6 x 3,2 m) nem com a cabeça ou o corpo fora do quadro. A enfermaria usa duas câmeras em cantos opostos e vale a mais longe da protagonista. Apagar uma entrada volta ao enquadramento do .glb. Rodada 12c: C1 foi para o fundo (sobre a porta da enfermaria) e C3 para a frente (canto esquerdo da entrada), as duas com 40 graus; assim o disco em volta da lente ativa, onde o afogado não entra (afogado.lente_raio_m), fica sempre na ponta oposta à protagonista e nunca corta o caminho dele até ela. A segunda câmera da enfermaria olha mais para a esquerda e a porta abre encostada na parede. Rodada 13: C1 desceu para 1,7 m e olha mais para baixo, para o tubo de luz mais próximo (z 8,4) sair do quadro em vez de aparecer cortado na borda; o tubo do fundo (z 2,8) entra inteiro.",
     "cam_c1_entrada": {
       "posicao": [
         1.25,
-        2.2,
+        1.7,
         10.75
       ],
       "olhar_para": [
-        0.3,
-        0.3,
+        0.6,
+        0.0,
         3.0
       ],
       "fov_graus": 40

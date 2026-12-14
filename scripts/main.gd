@@ -1074,6 +1074,7 @@ func _js_bridge(delta: float) -> void:
 		st["afogado_lente_min"] = snappedf(afogado_lente_min, 0.01)
 		st["afogado_lente_min_corte"] = snappedf(afogado_lente_min_corte, 0.01)
 		st["afogado_boca_graus"] = snappedf(e0.boca_graus(), 0.1)
+		st["agarrao_fase_dif"] = snappedf(e0.fase_agarrao(), 0.001)
 		var sks := e0.find_children("*", "Skeleton3D", true, false)
 		if not sks.is_empty():
 			var sk: Skeleton3D = sks[0]

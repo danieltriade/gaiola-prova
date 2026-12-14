@@ -51,7 +51,11 @@ try {
     const dx = s.inimigo_x - s.x, dz = s.inimigo_z - s.z, d = Math.hypot(dx, dz);
     const ang = (yaw, vx, vz) => { const fx = -Math.sin(yaw), fz = -Math.cos(yaw); return Math.acos(Math.max(-1, Math.min(1, (fx * vx + fz * vz) / Math.hypot(vx, vz)))) * 180 / Math.PI; };
     const aE = ang(s.yaw, dx, dz), aA = ang(s.inimigo_yaw, -dx, -dz);
-    ok('agarrao: frente a frente, sem corpos atravessados', s.agarrada && d > 0.8 && d < 1.0 && aE < 15 && aA < 15, { dist: +d.toFixed(2), enfermeira_graus: +aE.toFixed(1), afogado_graus: +aA.toFixed(1) });
+    // rodada 13: 0,68 m (afogado.agarrao_distancia_m), mãos dele nos ombros dela
+    ok('agarrao: frente a frente a 0,68 m, sem corpos atravessados', s.agarrada && d > 0.62 && d < 0.74 && aE < 15 && aA < 15, { dist: +d.toFixed(2), enfermeira_graus: +aE.toFixed(1), afogado_graus: +aA.toFixed(1) });
+    const m = s.afogado_mao || [];
+    ok('agarrao: maos dele na altura dos ombros dela (bracos nao caidos)', m[1] > 1.25 && m[1] < 1.6 && m[3] < 0.3, { mao_y: m[1], mao_ate_o_eixo_dela: m[3] });
+    ok('agarrao: laco agarrando sincronizado com o agarrada dela', ['agarrando', 'agarrando_loop'].includes(s.inimigo_anim) && s.agarrao_fase_dif >= 0 && s.agarrao_fase_dif < 0.06, { anim: s.inimigo_anim, fase_dif_s: s.agarrao_fase_dif, boca_graus: s.afogado_boca_graus });
     ok('agarrao: revolver nao aponta para o teto', s.cano_pitch < 0, { cano_graus: s.cano_pitch });
   }
   await P.shot(out + '/04_agarrando.png');

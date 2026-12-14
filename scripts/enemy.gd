@@ -9,7 +9,6 @@ signal rose
 
 const MODEL := "res://arte/afogado.glb"
 const GRAB_FRAME_T := 0.6  # quadro 9 de 15 a 15 qps
-const MORDIDA_T := 0.13  # mandíbula mais aberta no clipe agarrar (26 graus, rodada 12b)
 
 var cfg: Dictionary = {}
 var enemy_id := ""
@@ -32,7 +31,6 @@ var step_acc := 0.0
 var raiz_t := 5.0
 var jaw_sk: Skeleton3D
 var jaw := -1
-var jaw_q: Array = []  # [fechada, aberta] no agarrão
 ## Lente da câmera ativa (main.gd atualiza a cada quadro; INF = nenhuma).
 ## Rodada 12c: o afogado não entra a menos de lente_raio_m (no chão) da lente,
 ## o mesmo critério da enfermeira. Quem estiver dentro no corte de câmera só anda para fora.
@@ -51,7 +49,7 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.875
 	add_child(col)
-	model = Ps1.load_model(MODEL, ["caido", "parado", "andar_lento"])
+	model = Ps1.load_model(MODEL, ["caido", "parado", "andar_lento", "agarrando_loop", "agarrando"])
 	if model.is_empty():
 		parts = Ps1.humanoid({
 			"pele": Color(1, 1, 1), "tex_pele": "pele_afogado", "roupa": Color(0.22, 0.27, 0.25), "tex_roupa": "trapo",
@@ -83,31 +81,54 @@ func _play(a: String, speed := 1.0) -> void:
 		anim.speed_scale = speed
 
 
-## Agarrão: guarda a mandíbula aberta (pico da mordida do clipe agarrar);
-## a fechada é a do último quadro, lida depois.
-func _prep_mordida() -> void:
-	jaw_q.clear()
+## Laço do agarrão. O Godot importa "agarrando_loop" como "agarrando" (tira o
+## sufixo _loop e marca o laço); aceita os dois nomes.
+func _clip_agarrando() -> String:
+	if anim == null:
+		return ""
+	for n in ["agarrando_loop", "agarrando"]:
+		if anim.has_animation(n):
+			return n
+	return ""
+
+
+## Toca o laço do agarrão na mesma fase do agarrada da enfermeira.
+func _agarrando_sync() -> void:
+	var c := _clip_agarrando()
+	if c == "":
+		return
+	var pa: AnimationPlayer = player.anim if player else null
+	var L := anim.get_animation(c).length
+	var fase := -1.0
+	if pa and pa.current_animation == "agarrada":
+		fase = fmod(pa.current_animation_position, L)
+	if anim.current_animation != c:
+		anim.play(c, 0.12)
+		anim.speed_scale = 1.0
+		if fase >= 0.0:
+			anim.seek(fase, false)
+	elif fase >= 0.0:
+		var dif := fposmod(anim.current_animation_position - fase + L * 0.5, L) - L * 0.5
+		if absf(dif) > 0.04:
+			anim.seek(fase, false)
+
+
+## Diferença de fase (s) entre o laço dele e o agarrada dela, para os testes.
+func fase_agarrao() -> float:
+	var c := _clip_agarrando()
+	if c == "" or player == null or player.anim == null or anim.current_animation != c or player.anim.current_animation != "agarrada":
+		return -1.0
+	var L := anim.get_animation(c).length
+	return absf(fposmod(anim.current_animation_position - player.anim.current_animation_position + L * 0.5, L) - L * 0.5)
+
+
+## Abertura da mandíbula em graus (para os testes).
+func boca_graus() -> float:
 	if jaw_sk == null:
 		var sks := find_children("*", "Skeleton3D", true, false)
 		if not sks.is_empty():
 			jaw_sk = sks[0]
 			jaw = jaw_sk.find_bone("mandibula")
-	if jaw < 0:
-		return
-	anim.seek(MORDIDA_T, true)
-	jaw_q.append(jaw_sk.get_bone_pose_rotation(jaw))
-
-
-## Mastiga enquanto segura: abre e fecha 1,6 vez por segundo.
-func _morder() -> void:
-	if jaw < 0 or jaw_q.size() < 2 or anim.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
-		return
-	var w := 0.5 - 0.5 * cos(TAU * 1.6 * state_t)
-	jaw_sk.set_bone_pose_rotation(jaw, (jaw_q[1] as Quaternion).slerp(jaw_q[0], w))
-
-
-## Abertura da mandíbula em graus (para os testes).
-func boca_graus() -> float:
 	if jaw_sk == null or jaw < 0:
 		return -1.0
 	return rad_to_deg(jaw_sk.get_bone_rest(jaw).basis.get_rotation_quaternion().angle_to(jaw_sk.get_bone_pose_rotation(jaw)))
@@ -267,20 +288,10 @@ func _physics_process(delta: float) -> void:
 				_set_state("perseguir")
 		"segurando":
 			droop = 0.35
-			# frente a frente, a uma distância em que as mãos do clipe agarrar
-			# (0,85 m à frente) chegam ao tronco dela sem os corpos se atravessarem
-			# segura no último quadro do clipe agarrar (braços esticados até ela)
-			# (tocando com velocidade 0: parado, o mixer volta à pose de descanso)
-			if anim and anim.has_animation("agarrar") and anim.current_animation != "agarrar":
-				anim.play("agarrar", 0.0)
-				anim.speed_scale = 0.0
-				_prep_mordida()
-				anim.seek(anim.current_animation_length - 0.02, true)
-				if jaw >= 0:
-					jaw_q.append(jaw_sk.get_bone_pose_rotation(jaw))
-					# congela a pose do clipe e abre/fecha só a mandíbula, por código
-					anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-			_morder()
+			# rodada 13: laço agarrando_loop (0,8 s, mesmo período do agarrada dela), na mesma
+			# fase do agarrada. Substitui o congelamento do último quadro do agarrar e a
+			# mandíbula por código (o clipe já morde, de 6 a 40 graus).
+			_agarrando_sync()
 			if dist > 0.05:
 				rotation.y = rotate_toward(rotation.y, Player.yaw_of(to_p), 10.0 * delta)
 				vel = to_p / dist * clampf((dist - float(cfg.get("agarrao_distancia_m", 0.9))) * 6.0, -2.0, 2.0)
