@@ -21,7 +21,8 @@
     "afogado.dano_tiro_pernas",
     "afogado.cabeca_distancia_max_m",
     "cameras",
-    "afogado.agarrao_distancia_m"
+    "afogado.agarrao_distancia_m",
+    "afogado.lente_raio_m"
   ],
   "protagonista": {
     "vida": 100,
@@ -48,7 +49,8 @@
     "soltar_por_toque_s": 0.2,
     "espera_depois_do_agarrao_s": 2.0,
     "animacao_andar_m_s": 0.45,
-    "agarrao_distancia_m": 0.9
+    "agarrao_distancia_m": 0.9,
+    "lente_raio_m": 2.6
   },
   "mala_balas": 2,
   "linha_do_meio_z": 8.3,
@@ -70,19 +72,19 @@
     "rede_vazia_multiplicador": 0.35
   },
   "cameras": {
-    "_leia": "Enquadramento das câmeras fixas (rodada 12a), no lugar do que vem do .glb: posição e ponto para onde a câmera olha, em metros nas coordenadas do .glb, e campo de visão vertical em graus. Critério: em nenhum ponto andável da zona a protagonista fica a menos de 2,5 m da lente (na enfermaria, 2,5 m até o peito; a sala tem 3,6 x 3,2 m) nem com a cabeça ou o corpo fora do quadro. A enfermaria usa duas câmeras em cantos opostos e vale a mais longe da protagonista. Apagar uma entrada volta ao enquadramento do .glb.",
+    "_leia": "Enquadramento das câmeras fixas (rodada 12a), no lugar do que vem do .glb: posição e ponto para onde a câmera olha, em metros nas coordenadas do .glb, e campo de visão vertical em graus. Critério: em nenhum ponto andável da zona a protagonista fica a menos de 2,5 m da lente (na enfermaria, 2,5 m até o peito; a sala tem 3,6 x 3,2 m) nem com a cabeça ou o corpo fora do quadro. A enfermaria usa duas câmeras em cantos opostos e vale a mais longe da protagonista. Apagar uma entrada volta ao enquadramento do .glb. Rodada 12c: C1 foi para o fundo (sobre a porta da enfermaria) e C3 para a frente (canto esquerdo da entrada), as duas com 40 graus; assim o disco em volta da lente ativa, onde o afogado não entra (afogado.lente_raio_m), fica sempre na ponta oposta à protagonista e nunca corta o caminho dele até ela. A segunda câmera da enfermaria olha mais para a esquerda e a porta abre encostada na parede.",
     "cam_c1_entrada": {
       "posicao": [
-        -1.0,
-        2.0,
-        7.8
+        1.25,
+        2.2,
+        10.75
       ],
       "olhar_para": [
-        0.0,
-        0.8,
-        2.85
+        0.3,
+        0.3,
+        3.0
       ],
-      "fov_graus": 55
+      "fov_graus": 40
     },
     "cam_c2_meio": {
       "posicao": [
@@ -99,16 +101,16 @@
     },
     "cam_c3_fundo": {
       "posicao": [
-        -0.2,
-        2.0,
-        3.0
+        -0.9,
+        2.2,
+        0.25
       ],
       "olhar_para": [
-        -1.0,
+        -0.3,
         0.3,
         9.5
       ],
-      "fov_graus": 55
+      "fov_graus": 40
     },
     "cam_enfermaria": {
       "posicao": [
@@ -130,9 +132,9 @@
         11.1
       ],
       "olhar_para": [
-        -0.2,
-        0.6,
-        14.0
+        0.0,
+        1.0,
+        14.3
       ],
       "fov_graus": 70
     }

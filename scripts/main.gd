@@ -22,6 +22,10 @@ var ouvido: AudioListener3D
 var radio_player: AudioStreamPlayer3D
 var rede_player: AudioStreamPlayer3D
 var door_node: Node3D
+## Rodada 12c: a porta abre até encostar na parede de dentro da enfermaria
+## (antes 68 graus, ficava escura em primeiro plano na segunda câmera).
+const PORTA_ABERTA_GRAUS := 170.0
+var afogado_lente_min := 99.0  # menor distância (no chão) do afogado de pé até a lente ativa, para os testes
 var room_markers: Dictionary = {}
 var portas: Array = []
 var exames: Array = []
@@ -523,7 +527,7 @@ func _build_room(parent: Node3D, r: Dictionary) -> void:
 	if padlock:
 		padlock.visible = not door_unlocked
 	if door_node:
-		door_node.rotation.y = deg_to_rad(68.0) if (r["porta_aberta"] or door_unlocked) else 0.0
+		door_node.rotation.y = deg_to_rad(PORTA_ABERTA_GRAUS) if (r["porta_aberta"] or door_unlocked) else 0.0
 	# porta (gatilho do .glb ou posição fixa)
 	portas.clear()
 	var pd: Dictionary = (r["porta"] as Dictionary).duplicate()
@@ -699,7 +703,7 @@ func _use_door(d: Dictionary) -> void:
 	_go_through(d)
 
 
-## Destranca: o cadeado some e a porta gira 68 graus para dentro da enfermaria.
+## Destranca: o cadeado some e a porta gira até encostar na parede de dentro da enfermaria.
 func _open_door_then(d: Dictionary) -> void:
 	var padlock: Node3D = room_markers.get("cadeado")
 	if padlock:
@@ -711,7 +715,7 @@ func _open_door_then(d: Dictionary) -> void:
 		player.set_physics_process(false)
 		player.idle_pose()
 		var tw := create_tween()
-		tw.tween_property(door_node, "rotation:y", deg_to_rad(68.0), 0.7).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(door_node, "rotation:y", deg_to_rad(PORTA_ABERTA_GRAUS), 0.7).set_trans(Tween.TRANS_SINE)
 		tw.tween_callback(func(): _go_through(d))
 	else:
 		_go_through(d)
@@ -892,6 +896,11 @@ func _process(delta: float) -> void:
 			_close_text()
 	elif not transitioning:
 		_update_camera()
+		var en0 := _enemy()
+		if en0 and active_cam >= 0:
+			en0.lente = (cams[active_cam]["cam"] as Camera3D).global_position
+			if en0.state not in ["caido", "morto", "levantar"]:
+				afogado_lente_min = minf(afogado_lente_min, en0.dist_lente())
 		if room_id == "sala1" and not enemy_awake and player.global_position.z > linha_do_meio_z:
 			_wake_enemy()
 		near_door = {}
@@ -1055,6 +1064,8 @@ func _js_bridge(delta: float) -> void:
 	st.merge(_enquadramento())
 	if e0:
 		st["inimigo_yaw"] = snappedf(e0.rotation.y, 0.01)
+		st["inimigo_dist_lente"] = snappedf(e0.dist_lente(), 0.01)
+		st["afogado_lente_min"] = snappedf(afogado_lente_min, 0.01)
 		st["afogado_boca_graus"] = snappedf(e0.boca_graus(), 0.1)
 		var sks := e0.find_children("*", "Skeleton3D", true, false)
 		if not sks.is_empty():

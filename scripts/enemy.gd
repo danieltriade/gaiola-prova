@@ -33,6 +33,10 @@ var raiz_t := 5.0
 var jaw_sk: Skeleton3D
 var jaw := -1
 var jaw_q: Array = []  # [fechada, aberta] no agarrão
+## Lente da câmera ativa (main.gd atualiza a cada quadro; INF = nenhuma).
+## Rodada 12c: o afogado não entra a menos de lente_raio_m (no chão) da lente,
+## o mesmo critério da enfermeira. Quem estiver dentro no corte de câmera só anda para fora.
+var lente := Vector3.INF
 
 
 func _ready() -> void:
@@ -305,6 +309,7 @@ func _physics_process(delta: float) -> void:
 		(parts["body"] as Node3D).position.y = 0.15 * k2
 	if not anim and state not in ["morto", "caido", "levantar"]:
 		Ps1.animate(parts, t * 4.0, spd01, 0.0, droop + 1.1)
+	vel = _trava_lente(vel)
 	velocity.x = vel.x
 	velocity.z = vel.z
 	var before := global_position
@@ -314,6 +319,53 @@ func _physics_process(delta: float) -> void:
 		push_warning("afogado fora do chão (y=%.2f), recolocado" % global_position.y)
 		global_position.y = 0.0
 		velocity.y = 0.0
+
+
+func _lente_raio() -> float:
+	return float(cfg.get("lente_raio_m", 2.6))
+
+
+## Direção para a protagonista contornando o disco da lente ativa: dentro da faixa
+## de 0,6 m em volta do disco, tira a parte que entra (escorrega pela borda).
+func _desvio_lente(want: Vector3) -> Vector3:
+	if lente == Vector3.INF or want.length() < 0.001:
+		return want
+	var o := Vector3(global_position.x - lente.x, 0, global_position.z - lente.z)
+	var d := o.length()
+	var r := _lente_raio()
+	if d >= r + 0.6 or d < 0.001:
+		return want
+	var out := o / d
+	var w := want.normalized()
+	var radial := w.dot(out)
+	if radial >= 0.0:
+		return w
+	var k := clampf((r + 0.6 - d) / 0.6, 0.0, 1.0)
+	var tg := w - out * radial * k
+	if tg.length() < 0.05:  # protagonista bem atrás do disco: escolhe um lado
+		tg = Vector3(-out.z, 0, out.x)
+	return tg.normalized()
+
+
+## Trava dura: nenhum movimento que aproxime da lente quando já está no limite.
+func _trava_lente(v: Vector3) -> Vector3:
+	if lente == Vector3.INF or state in ["caido", "morto", "levantar"]:
+		return v
+	var o := Vector3(global_position.x - lente.x, 0, global_position.z - lente.z)
+	var d := o.length()
+	if d >= _lente_raio() + 0.05 or d < 0.001:
+		return v
+	var out := o / d
+	var radial := v.dot(out)
+	if radial < 0.0:
+		v -= out * radial
+	return v
+
+
+func dist_lente() -> float:
+	if lente == Vector3.INF:
+		return 99.0
+	return Vector2(global_position.x - lente.x, global_position.z - lente.z).length()
 
 
 ## part = "cabeça", "corpo" ou "pernas" (Player.shot_part)

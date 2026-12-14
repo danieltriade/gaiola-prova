@@ -33,6 +33,10 @@ static func get_room(id: String) -> Dictionary:
 			for r in [[-1.85, 0.9, 3.5], [-1.95, 3.7, 6.3], [-1.85, 6.5, 9.1], [1.95, 0.9, 3.5], [1.85, 3.7, 6.3],
 					[1.95, 6.5, 9.1], [-2.55, 2.2, 4.8], [2.55, 5.1, 7.7]]:
 				col.append([r[0] - 0.42, r[1], r[0] + 0.42, r[2], 1.6, 8])
+			# rodada 12c (decisão do CEO): vãos entre as redes e o guarda-corpo fechados para a
+			# protagonista; ali as redes a escondiam das câmeras. O afogado continua passando.
+			col.append([-2.98, 0.9, -2.27, 9.1, 1.6, 8])
+			col.append([2.27, 0.9, 2.98, 9.1, 1.6, 8])
 			return {
 				"nome": "Salão das redes",
 				"luzes": ["conves", "enfermaria"],
@@ -71,7 +75,7 @@ static func get_room(id: String) -> Dictionary:
 					[1.3, 13.85, 2.3, 14.2, 2.0, 1],  # armário
 					[2.55, 12.2, 2.98, 12.8, 0.9, 1],  # pia
 					[2.59, 13.24, 2.91, 13.56, 0.32, 1],  # balde
-					[1.3, 11.0, 1.7, 11.75, 2.0, 1],  # porta aberta para dentro
+					[1.62, 11.0, 2.45, 11.16, 2.0, 1],  # porta aberta, encostada na parede (rodada 12c)
 				],
 			}
 	return {}

@@ -78,8 +78,10 @@ try {
   ok('morto: continua no chao depois de 4 s', chao(s), { y: s.inimigo_y });
   await P.cmd('ps1:0'); await sleep(400); await P.shot(out + '/05b_morto_sem_ps1.png'); await P.cmd('ps1:1');
   // reiniciar a sala com R
+  const lenteMin0 = (await P.state()).afogado_lente_min;
   await P.press('KeyR'); await sleep(1500);
   s = await P.state();
+  const lenteMin = lenteMin0;
   ok('R reinicia a sala', s.inimigo_estado === 'caido' && !s.chave && s.hp === 100 && chao(s), { estado: s.inimigo_estado });
   // linha que levanta perto da mala (z 8,3): andar até o fundo sem pegar a chave
   // na C3 (rodada 12a: do meio olhando para o fundo) frente = +Z
@@ -87,6 +89,8 @@ try {
   await P.down('KeyW'); await sleep(600); await P.up('KeyW'); await sleep(400);
   s = await P.state();
   ok('passar de z 8,3 levanta o afogado', s.afogado_acordado, { z: s.z });
+  // rodada 12c: o afogado de pé nunca chegou a menos de 2,5 m (no chão) da lente ativa em toda a perseguição acima
+  ok('afogado nunca a menos de 2,5 m da lente ativa', lenteMin >= 2.5, { menor_m: lenteMin });
   R.errors = P.errors; R.bad = P.bad;
   ok('sem erros no console', P.errors.length === 0, P.errors.slice(0, 5));
 } finally {
