@@ -1053,5 +1053,13 @@ func _js_bridge(delta: float) -> void:
 	st.merge(_enquadramento())
 	if e0:
 		st["inimigo_yaw"] = snappedf(e0.rotation.y, 0.01)
+		var sks := e0.find_children("*", "Skeleton3D", true, false)
+		if not sks.is_empty():
+			var sk: Skeleton3D = sks[0]
+			var hb := sk.find_bone("mao.R")
+			if hb >= 0:
+				var hw := sk.global_transform * sk.get_bone_global_pose(hb).origin
+				var rel := hw - e0.global_position
+				st["afogado_mao"] = [snappedf(rel.x, 0.01), snappedf(hw.y, 0.01), snappedf(rel.z, 0.01), snappedf(Vector2(hw.x - p.x, hw.z - p.z).length(), 0.01)]
 	st["cano_pitch"] = snappedf(player.gun_pitch(), 0.1)
 	JavaScriptBridge.eval("window.gaiolaState=" + JSON.stringify(st) + ";", true)

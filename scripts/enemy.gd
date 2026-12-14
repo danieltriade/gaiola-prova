@@ -230,6 +230,12 @@ func _physics_process(delta: float) -> void:
 			droop = 0.35
 			# frente a frente, a uma distância em que as mãos do clipe agarrar
 			# (0,85 m à frente) chegam ao tronco dela sem os corpos se atravessarem
+			# segura no último quadro do clipe agarrar (braços esticados até ela)
+			# (tocando com velocidade 0: parado, o mixer volta à pose de descanso)
+			if anim and anim.has_animation("agarrar") and anim.current_animation != "agarrar":
+				anim.play("agarrar", 0.0)
+				anim.seek(anim.current_animation_length - 0.02, true)
+				anim.speed_scale = 0.0
 			if dist > 0.05:
 				rotation.y = rotate_toward(rotation.y, Player.yaw_of(to_p), 10.0 * delta)
 				vel = to_p / dist * clampf((dist - float(cfg.get("agarrao_distancia_m", 0.9))) * 6.0, -2.0, 2.0)
