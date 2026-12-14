@@ -19,7 +19,9 @@
     "afogado.animacao_andar_m_s",
     "redes_balanco",
     "afogado.dano_tiro_pernas",
-    "afogado.cabeca_distancia_max_m"
+    "afogado.cabeca_distancia_max_m",
+    "cameras",
+    "afogado.agarrao_distancia_m"
   ],
   "protagonista": {
     "vida": 100,
@@ -45,7 +47,8 @@
     "agarrao_dano_por_s": 15,
     "soltar_por_toque_s": 0.2,
     "espera_depois_do_agarrao_s": 2.0,
-    "animacao_andar_m_s": 0.38
+    "animacao_andar_m_s": 0.38,
+    "agarrao_distancia_m": 0.9
   },
   "mala_balas": 2,
   "linha_do_meio_z": 8.3,
@@ -65,5 +68,73 @@
   "redes_balanco": {
     "_leia": "Amplitude, período e fase de cada rede vêm do .glb (extras de rede_0..7). Aqui só: quanto a rede do afogado continua balançando depois que ele levanta.",
     "rede_vazia_multiplicador": 0.35
+  },
+  "cameras": {
+    "_leia": "Enquadramento das câmeras fixas (rodada 12a), no lugar do que vem do .glb: posição e ponto para onde a câmera olha, em metros nas coordenadas do .glb, e campo de visão vertical em graus. Critério: em nenhum ponto andável da zona a protagonista fica a menos de 2,5 m da lente (na enfermaria, 2,5 m até o peito; a sala tem 3,6 x 3,2 m) nem com a cabeça ou o corpo fora do quadro. A enfermaria usa duas câmeras em cantos opostos e vale a mais longe da protagonista. Apagar uma entrada volta ao enquadramento do .glb.",
+    "cam_c1_entrada": {
+      "posicao": [
+        -1.0,
+        2.0,
+        7.8
+      ],
+      "olhar_para": [
+        0.0,
+        0.8,
+        2.85
+      ],
+      "fov_graus": 55
+    },
+    "cam_c2_meio": {
+      "posicao": [
+        1.2,
+        2.0,
+        0.1
+      ],
+      "olhar_para": [
+        0.0,
+        0.3,
+        7.6
+      ],
+      "fov_graus": 55
+    },
+    "cam_c3_fundo": {
+      "posicao": [
+        -0.2,
+        2.0,
+        3.0
+      ],
+      "olhar_para": [
+        -1.0,
+        0.3,
+        9.5
+      ],
+      "fov_graus": 55
+    },
+    "cam_enfermaria": {
+      "posicao": [
+        -0.55,
+        2.2,
+        14.15
+      ],
+      "olhar_para": [
+        1.7,
+        0.9,
+        12.3
+      ],
+      "fov_graus": 70
+    },
+    "cam_enfermaria_2": {
+      "posicao": [
+        2.95,
+        2.2,
+        11.1
+      ],
+      "olhar_para": [
+        -0.2,
+        0.6,
+        14.0
+      ],
+      "fov_graus": 70
+    }
   }
 }

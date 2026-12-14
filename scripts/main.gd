@@ -67,6 +67,11 @@ var fps_now := 0.0
 var fps_min := 999.0
 var frame_ms_max := 0.0
 var frame_ms_max_win := 0.0
+const FPS_JANELA_S := 5  # média e mínimo dos últimos 5 s (um balde por segundo)
+var fps_baldes: Array = []  # [[quadros, segundos, pior_ms], ...]
+var fps_media := 0.0
+var fps_min_janela := 0.0
+var pior_ms_janela := 0.0
 var js_t := 0.0
 
 
@@ -261,7 +266,7 @@ func _build_ui() -> void:
 	lbl_prompt.size = Vector2(960, 40)
 	lbl_fps = _label(18, HORIZONTAL_ALIGNMENT_RIGHT, Color(0.6, 1.0, 0.6))
 	lbl_fps.position = Vector2(560, 12)
-	lbl_fps.size = Vector2(388, 60)
+	lbl_fps.size = Vector2(388, 84)
 	lbl_help = _label(18, HORIZONTAL_ALIGNMENT_LEFT)
 	lbl_help.position = Vector2(24, 96)
 	lbl_help.size = Vector2(640, 400)
@@ -540,18 +545,87 @@ func _build_room(parent: Node3D, r: Dictionary) -> void:
 			var ex: Dictionary = g.get_meta("extras", {})
 			var cx: Array = ex["caixa_xz"]
 			cams.append({"cam": room_markers[ex["camera"]], "zona": Rect2(cx[0], cx[1], cx[2] - cx[0], cx[3] - cx[1])})
+	elif r.has("cameras_mais_longe"):
+		# sala pequena: vale a câmera mais longe da protagonista (com folga para não ficar trocando)
+		for cname in r["cameras_mais_longe"]:
+			cams.append({"cam": _camera_extra(inst, cname), "zona": Rect2(-100, -100, 200, 200), "mais_longe": true})
 	else:
 		cams.append({"cam": room_markers[r["camera_fixa"]], "zona": Rect2(-100, -100, 200, 200)})
+	_ajustar_cameras()
+
+
+## Câmera que não está no .glb (criada pelos dados, em "cameras").
+func _camera_extra(inst: Node3D, cname: String) -> Camera3D:
+	if room_markers.has(cname):
+		return room_markers[cname]
+	var c := Camera3D.new()
+	c.name = cname
+	c.near = 0.05
+	c.far = 30.0
+	inst.add_child(c)
+	room_markers[cname] = c
+	return c
+
+
+## Enquadramento por dados (prova.json, "cameras"): posição, ponto para onde
+## olha e campo de visão vertical. Substitui o do .glb sem editar o arquivo.
+func _ajustar_cameras() -> void:
+	var cfg: Dictionary = data.get("cameras", {})
+	for c in cams:
+		var cam: Camera3D = c["cam"]
+		var k := String(cam.name)
+		if not cfg.has(k):
+			continue
+		var cc: Dictionary = cfg[k]
+		var pos := _v3(cc["posicao"])
+		var alvo := _v3(cc["olhar_para"])
+		var tr := Transform3D(Basis.looking_at(alvo - pos, Vector3.UP), pos)
+		if cam.is_inside_tree():
+			cam.global_transform = tr
+		else:
+			cam.transform = tr
+		cam.fov = float(cc.get("fov_graus", cam.fov))
+
+
+## Para os testes de câmera: distância da lente (no chão e até o peito) e se
+## a cabeça e os pés da protagonista caem dentro do quadro.
+func _enquadramento() -> Dictionary:
+	var cam := svp.get_camera_3d()
+	if cam == null or player == null:
+		return {}
+	var p := player.global_position
+	var cp := cam.global_position
+	var sz := Vector2(svp.size)
+	var r := {"cam_dist": snappedf(Vector2(p.x - cp.x, p.z - cp.z).length(), 0.01),
+		"cam_dist_peito": snappedf(cp.distance_to(p + Vector3(0, 1.0, 0)), 0.01)}
+	for k in [["cabeca_no_quadro", 1.75], ["pes_no_quadro", 0.0]]:
+		var w: Vector3 = p + Vector3(0, k[1], 0)
+		var sp := cam.unproject_position(w)
+		r[k[0]] = not cam.is_position_behind(w) and sp.x >= 0 and sp.y >= 0 and sp.x <= sz.x and sp.y <= sz.y
+	return r
+
+
+static func _v3(a: Array) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
 func _update_camera(keep_dir := true) -> void:
 	var p := Vector2(player.global_position.x, player.global_position.z)
 	var idx := active_cam
-	for i in cams.size():
-		var z: Rect2 = cams[i]["zona"]
-		if z.has_point(p):
-			idx = i
-			break
+	if cams.size() > 1 and cams[0].get("mais_longe", false):
+		var best := -1.0
+		for i in cams.size():
+			var cp: Vector3 = (cams[i]["cam"] as Camera3D).global_position
+			var d := p.distance_to(Vector2(cp.x, cp.z)) + (0.15 if i == active_cam else 0.0)
+			if d > best:
+				best = d
+				idx = i
+	else:
+		for i in cams.size():
+			var z: Rect2 = cams[i]["zona"]
+			if z.has_point(p):
+				idx = i
+				break
 	if idx == -1:
 		idx = 0
 	if idx != active_cam:
@@ -722,10 +796,23 @@ func _process(delta: float) -> void:
 		if Time.get_ticks_msec() > 5000:
 			fps_min = minf(fps_min, fps_now)
 			frame_ms_max = maxf(frame_ms_max, frame_ms_max_win)
+		fps_baldes.append([fps_frames, fps_time, frame_ms_max_win])
+		if fps_baldes.size() > FPS_JANELA_S:
+			fps_baldes.pop_front()
+		var nq := 0
+		var ns := 0.0
+		fps_min_janela = 9999.0
+		pior_ms_janela = 0.0
+		for bk in fps_baldes:
+			nq += int(bk[0])
+			ns += float(bk[1])
+			fps_min_janela = minf(fps_min_janela, float(bk[0]) / float(bk[1]))
+			pior_ms_janela = maxf(pior_ms_janela, float(bk[2]))
+		fps_media = nq / ns
 		fps_frames = 0
 		fps_time = 0.0
 		frame_ms_max_win = 0.0
-		lbl_fps.text = "%.0f FPS (mín %.0f)\npior quadro %.1f ms" % [fps_now, fps_min if fps_min < 999 else fps_now, frame_ms_max]
+		lbl_fps.text = "%.0f FPS agora\nmédia %ds: %.1f   mín %ds: %.0f\npior quadro %ds: %.1f ms" % [fps_now, fps_baldes.size(), fps_media, fps_baldes.size(), fps_min_janela, fps_baldes.size(), pior_ms_janela]
 	if Input.is_action_just_pressed("mostrar_fps"):
 		show_fps = not show_fps
 		lbl_fps.visible = show_fps
@@ -864,7 +951,7 @@ func _anim_info(ap: AnimationPlayer) -> String:
 
 func _debug_text() -> String:
 	var e := _enemy()
-	var lines := ["MODO DE TESTE  [F4]   sala %s  câmera %s" % [room_id, ["C1", "C2", "C3", "-"][clampi(active_cam, 0, 3)] if room_id == "sala1" else "enfermaria"]]
+	var lines := ["MODO DE TESTE  [F4]   sala %s  câmera %s" % [room_id, ["C1", "C2", "C3", "-"][clampi(active_cam, 0, 3)] if room_id == "sala1" else "enfermaria %d" % (active_cam + 1)]]
 	var pst := "morta" if player.dead else ("agarrada" if player.grabbed else ("mirando" if player.aiming else "livre"))
 	lines.append("Enfermeira: %s  vida %d  anim %s" % [pst, player.hp, _anim_info(player.anim)])
 	if e:
@@ -876,7 +963,7 @@ func _debug_text() -> String:
 		lines.append("Distância: %.2f m   linha que levanta: z > %.1f" % [d.length(), linha_do_meio_z])
 	else:
 		lines.append("Afogado: nesta sala não há")
-	lines.append("%.0f FPS  pior quadro %.0f ms" % [fps_now, frame_ms_max])
+	lines.append("%.0f FPS  média 5 s %.1f  mín 5 s %.0f  pior quadro %.0f ms" % [fps_now, fps_media, fps_min_janela, frame_ms_max])
 	return "\n".join(lines)
 
 
@@ -898,6 +985,10 @@ func _js_bridge(delta: float) -> void:
 					player.teleport(Vector3(float(n[0]), 0, float(n[1])), float(n[2]))
 				"modo":
 					player.tank = kv[1] == "tanque"
+				"sala":
+					_load_room(kv[1], Vector3.INF, 0.0)
+					active_cam = -1
+					_update_camera(false)
 				"ajuda":
 					lbl_help.visible = kv[1] == "1"
 					lbl_help.set_meta("t", 999.0)
@@ -954,9 +1045,13 @@ func _js_bridge(delta: float) -> void:
 		"inimigo_hp": en_hp, "inimigo_estado": en_state, "inimigo_x": snappedf(en_pos.x, 0.01), "inimigo_z": snappedf(en_pos.z, 0.01),
 		"inimigo_y": snappedf(en_pos.y, 0.01), "inimigo_anim": en_anim, "inimigo_na_tela": en_vis, "enfermeira_anim": player.anim_name(),
 		"afogado_glb": en_model, "enfermeira_glb": player.anim != null,
-		"fps": snappedf(fps_now, 0.1), "fps_min": snappedf(fps_min, 0.1), "pior_ms": snappedf(frame_ms_max, 0.1),
+		"fps": snappedf(fps_now, 0.1), "fps_min": snappedf(fps_min, 0.1), "fps_media_5s": snappedf(fps_media, 0.1), "fps_min_5s": snappedf(fps_min_janela, 0.1), "pior_ms_5s": snappedf(pior_ms_janela, 0.1), "pior_ms": snappedf(frame_ms_max, 0.1),
 		"transicao": transitioning, "nitido": Ps1.nitido, "resolucao": [svp.size.x, svp.size.y],
 		"som": som.on, "radio": som.tocando(radio_player), "ambiente": som.tocando(som.amb), "sons": som.historico.slice(-12),
 		"som_ouvido": ouvido.is_current(),
 	}
+	st.merge(_enquadramento())
+	if e0:
+		st["inimigo_yaw"] = snappedf(e0.rotation.y, 0.01)
+	st["cano_pitch"] = snappedf(player.gun_pitch(), 0.1)
 	JavaScriptBridge.eval("window.gaiolaState=" + JSON.stringify(st) + ";", true)

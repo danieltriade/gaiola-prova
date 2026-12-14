@@ -25,12 +25,12 @@ try {
   ok('afogado caido em cima do chao', Math.abs(s.inimigo_y) < 0.1, { y: s.inimigo_y });
   ok('enfermeira usa enfermeira.glb', s.enfermeira_glb, s.enfermeira_glb);
   // sala do .glb: convés de x -3 a 3 e z 0 a 11; corredor central livre (x -1,3 a 1,3)
-  // moderno anda e corre (2,0 e 3,5 m/s); em C1, frente (W) = +Z
-  await P.cmd('tp:0,0.6,3.14'); await sleep(300); let a = await P.state();
+  // moderno anda e corre (2,0 e 3,5 m/s); C1 (rodada 12a) olha do meio para a entrada: W = -Z
+  await P.cmd('tp:0,3.0,3.14'); await sleep(300); let a = await P.state();
   await P.down('KeyW'); await sleep(1000); await P.up('KeyW');
   s = await P.state();
   ok('moderno anda', Math.hypot(s.x - a.x, s.z - a.z) > 1.0, { d: +Math.hypot(s.x - a.x, s.z - a.z).toFixed(2) });
-  await P.cmd('tp:0,0.6,3.14'); await sleep(300); a = await P.state();
+  await P.cmd('tp:0,3.0,3.14'); await sleep(300); a = await P.state();
   await P.down('ShiftLeft'); await P.down('KeyW'); await sleep(800); await P.up('KeyW'); await P.up('ShiftLeft');
   s = await P.state();
   ok('correr mais rapido que andar', Math.hypot(s.x - a.x, s.z - a.z) > 1.9, { d: +Math.hypot(s.x - a.x, s.z - a.z).toFixed(2) });
@@ -46,11 +46,12 @@ try {
   await P.press('KeyT'); await sleep(200);
   s = await P.state();
   ok('afogado continua caido antes da chave e da linha do meio', s.inimigo_estado === 'caido' && !s.afogado_acordado, s.inimigo_estado);
-  // trava de direção no corte C1 -> C2 (corte em z 3,8): segue em +Z sem desviar
+  // trava de direção no corte C1 -> C2 (corte em z 3,8): na C1 S leva para +Z; segue em +Z sem desviar
+  // depois do corte (a C2 olha para +Z, onde S passaria a levar para -Z)
   await P.cmd('tp:0,2.8,3.14'); await sleep(300);
-  await P.down('KeyW'); await sleep(900);
+  await P.down('KeyS'); await sleep(900);
   s = await P.state(); const cut = s.cam;
-  await sleep(400); await P.up('KeyW');
+  await sleep(400); await P.up('KeyS');
   const s2 = await P.state();
   // direção antes do corte (C1) e depois (C2) iguais; sem a trava viraria ~25 graus (frente da C2)
   const ang1 = Math.atan2(s.x - 0, s.z - 2.8) * 180 / Math.PI, ang2 = Math.atan2(s2.x - s.x, s2.z - s.z) * 180 / Math.PI;
@@ -156,6 +157,7 @@ try {
   for (let i = 0; i < 8; i++) { await sleep(1000); fps.push((await P.state()).fps); }
   R.fps = fps; s = await P.state(); R.fps_min = s.fps_min; R.pior_ms = s.pior_ms;
   console.log('FPS (Chrome headless, WebGL2 por software):', fps.join(' '), 'min', s.fps_min);
+  ok('FPS: media e minimo dos ultimos 5 s', s.fps_media_5s > 0 && s.fps_min_5s > 0 && s.fps_min_5s <= s.fps_media_5s + 0.5 && s.pior_ms_5s > 0, { media: s.fps_media_5s, min: s.fps_min_5s, pior_ms: s.pior_ms_5s });
   R.errors = P.errors; R.bad = P.bad;
   ok('sem erros no console', P.errors.length === 0, P.errors.slice(0, 5));
   ok('sem 4xx/5xx', P.bad.length === 0, P.bad);

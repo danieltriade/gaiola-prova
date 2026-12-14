@@ -22,7 +22,7 @@ try {
   ok('primeiro clique liga: ambiente e bolero no radio (3D)', s.som && s.ambiente === 'amb_salao_redes_loop' && s.radio === 'radio_bolero_loop_mono' && s.som_ouvido, { ambiente: s.ambiente, radio: s.radio, ouvido: s.som_ouvido });
   ok('rede do afogado rangendo e afogado pingando', has(s, 'amb_rede_rangendo_loop') && has(s, 'afo_pingar_loop'), s.sons);
   await P.cmd('ajuda:0;titulo:0');
-  await P.cmd('tp:0.3,2.0,3.14'); await sleep(300);
+  await P.cmd('tp:0.3,3.4,3.14'); await sleep(300);
   await P.down('KeyW'); await sleep(1500); await P.up('KeyW'); await sleep(300);
   s = await P.state();
   ok('passos da enfermeira', has(s, 'enf_passo_andar'), s.sons);

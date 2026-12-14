@@ -50,6 +50,8 @@ var parts: Dictionary = {}
 var model: Dictionary = {}
 var anim: AnimationPlayer
 var muzzle_bone := -1
+var gun_fix_w := 0.0  # agarrão: punho gira para o cano apontar para a frente e para baixo
+var gun_fix_saved: Variant = null
 var skel: Skeleton3D
 var phase := 0.0
 var aim_blend := 0.0
@@ -127,11 +129,39 @@ func mouse_moved(_rel: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	if anim and anim.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		if gun_fix_saved != null:
+			skel.set_bone_pose_rotation(skel.find_bone("mao.R"), gun_fix_saved)
+			gun_fix_saved = null
 		if blend:
 			blend.restore()
 		anim.advance(delta)
 		if blend:
 			blend.apply(delta)
+		var fix_on := grabbed or (anim.current_animation == "soltar" and anim.current_animation_position < 0.4)
+		gun_fix_w = move_toward(gun_fix_w, 1.0 if fix_on and not dead else 0.0, delta * 8.0)
+		if gun_fix_w > 0.001:
+			_fix_gun(gun_fix_w)
+
+
+## No agarrão o clipe ergue o revólver acima da cabeça; aqui o punho direito
+## gira (no espaço do esqueleto) até o cano apontar para a frente, 25 graus
+## para baixo. A rotação original volta no quadro seguinte, antes do clipe.
+func _fix_gun(w: float) -> void:
+	if skel == null or muzzle_bone < 0:
+		return
+	var hb := skel.find_bone("mao.R")
+	if hb < 0:
+		return
+	var hg := skel.get_bone_global_pose(hb)
+	var d := skel.get_bone_global_pose(muzzle_bone).origin - hg.origin
+	if d.length() < 0.001:
+		return
+	var want := skel.global_basis.inverse() * (facing() + Vector3(0, -0.47, 0))
+	var q := Quaternion.IDENTITY.slerp(Quaternion(d.normalized(), want.normalized()), w)
+	var parent := skel.get_bone_parent(hb)
+	var pg := skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis()
+	gun_fix_saved = skel.get_bone_pose_rotation(hb)
+	skel.set_bone_pose_rotation(hb, (pg.inverse() * (Basis(q) * hg.basis)).get_rotation_quaternion())
 
 
 func _play(a: String, speed := 1.0) -> void:
@@ -146,6 +176,14 @@ func _play(a: String, speed := 1.0) -> void:
 func idle_pose() -> void:
 	if anim and not dead:
 		_play("parada")
+
+
+## Inclinação do cano em graus (positivo = para cima), para os testes.
+func gun_pitch() -> float:
+	if skel == null or muzzle_bone < 0 or skel.find_bone("mao.R") < 0:
+		return 0.0
+	var d := skel.global_transform.basis * (skel.get_bone_global_pose(muzzle_bone).origin - skel.get_bone_global_pose(skel.find_bone("mao.R")).origin)
+	return rad_to_deg(asin(clampf(d.normalized().y, -1.0, 1.0)))
 
 
 func aim_mix() -> float:
@@ -245,6 +283,12 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	if grabbed:
+		# frente a frente com quem agarrou
+		if grabber and is_instance_valid(grabber):
+			var gd := grabber.global_position - global_position
+			gd.y = 0
+			if gd.length() > 0.05:
+				rotation.y = rotate_toward(rotation.y, yaw_of(gd), 10.0 * delta)
 		grab_t -= delta
 		if Input.is_action_just_pressed("acao"):
 			grab_t -= grab_tap

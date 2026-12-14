@@ -53,7 +53,7 @@ static func get_room(id: String) -> Dictionary:
 				"luzes": ["enfermaria"],
 				"ambiente": Color(0.07, 0.08, 0.085),
 				"neblina": Color(0.02, 0.035, 0.035), "neblina_faixa": Vector2(3.5, 13.0),
-				"camera_fixa": "cam_enfermaria",
+				"cameras_mais_longe": ["cam_enfermaria", "cam_enfermaria_2"],
 				"exames": [],
 				"porta": {"pos": Vector3(1.25, 0, 11.35), "raio": 0.8, "destino": "sala1", "trancada": false,
 					"chegada": Vector3(1.25, 0, 10.3), "chegada_olhar": Vector3(0, 0, -1)},

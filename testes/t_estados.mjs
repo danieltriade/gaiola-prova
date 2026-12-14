@@ -18,9 +18,9 @@ try {
   await P.cmd('ajuda:0;titulo:0;teste:1'); await sleep(4000);
   let s = await P.state();
   ok('caido: continua no chao depois de 5 s', s.inimigo_estado === 'caido' && chao(s), { y: s.inimigo_y, anim: s.inimigo_anim });
-  // anda pelo corredor até a C2, como o Daniel
+  // anda pelo corredor até a C2, como o Daniel (rodada 12a: a C1 olha para a entrada, S leva para +Z)
   await P.cmd('tp:0.3,3.0,3.14'); await sleep(300);
-  await P.down('KeyW'); await sleep(900); await P.up('KeyW'); await sleep(400);
+  await P.down('KeyS'); await sleep(900); await P.up('KeyS'); await sleep(400);
   s = await P.state();
   ok('caido: visivel na C2', s.cam === 1 && s.inimigo_na_tela && chao(s) && s.inimigo_anim === 'caido', { cam: s.cam, na_tela: s.inimigo_na_tela, y: s.inimigo_y, z: s.z });
   await P.shot(out + '/01_caido_C2.png');
@@ -46,6 +46,14 @@ try {
   s = await P.state();
   ok('agarrando: agarra, no chao e na tela', s.agarrada && s.inimigo_estado === 'segurando' && chao(s) && s.inimigo_na_tela, { anim: s.inimigo_anim, enfermeira: s.enfermeira_anim, hp: s.hp });
   ok('enfermeira reage ao agarrao com a animacao agarrada', s.enfermeira_anim === 'agarrada', s.enfermeira_anim);
+  await sleep(500); s = await P.state();
+  {
+    const dx = s.inimigo_x - s.x, dz = s.inimigo_z - s.z, d = Math.hypot(dx, dz);
+    const ang = (yaw, vx, vz) => { const fx = -Math.sin(yaw), fz = -Math.cos(yaw); return Math.acos(Math.max(-1, Math.min(1, (fx * vx + fz * vz) / Math.hypot(vx, vz)))) * 180 / Math.PI; };
+    const aE = ang(s.yaw, dx, dz), aA = ang(s.inimigo_yaw, -dx, -dz);
+    ok('agarrao: frente a frente, sem corpos atravessados', s.agarrada && d > 0.8 && d < 1.0 && aE < 15 && aA < 15, { dist: +d.toFixed(2), enfermeira_graus: +aE.toFixed(1), afogado_graus: +aA.toFixed(1) });
+    ok('agarrao: revolver nao aponta para o teto', s.cano_pitch < 0, { cano_graus: s.cano_pitch });
+  }
   await P.shot(out + '/04_agarrando.png');
   const viuSoltar = P.waitFor("window.gaiolaState && !window.gaiolaState.agarrada && window.gaiolaState.enfermeira_anim === 'soltar'", 4000).then(() => true).catch(() => false);
   await viuSoltar;
@@ -74,9 +82,9 @@ try {
   s = await P.state();
   ok('R reinicia a sala', s.inimigo_estado === 'caido' && !s.chave && s.hp === 100 && chao(s), { estado: s.inimigo_estado });
   // linha que levanta perto da mala (z 8,3): andar até o fundo sem pegar a chave
-  // na C3 (fundo, olhando de volta) trás = +Z
+  // na C3 (rodada 12a: do meio olhando para o fundo) frente = +Z
   await P.cmd('ajuda:0;titulo:0;tp:0.3,7.9,3.14'); await sleep(300);
-  await P.down('KeyS'); await sleep(600); await P.up('KeyS'); await sleep(400);
+  await P.down('KeyW'); await sleep(600); await P.up('KeyW'); await sleep(400);
   s = await P.state();
   ok('passar de z 8,3 levanta o afogado', s.afogado_acordado, { z: s.z });
   R.errors = P.errors; R.bad = P.bad;

@@ -228,6 +228,11 @@ func _physics_process(delta: float) -> void:
 				_set_state("perseguir")
 		"segurando":
 			droop = 0.35
+			# frente a frente, a uma distância em que as mãos do clipe agarrar
+			# (0,85 m à frente) chegam ao tronco dela sem os corpos se atravessarem
+			if dist > 0.05:
+				rotation.y = rotate_toward(rotation.y, Player.yaw_of(to_p), 10.0 * delta)
+				vel = to_p / dist * clampf((dist - float(cfg.get("agarrao_distancia_m", 0.9))) * 6.0, -2.0, 2.0)
 			if not player.grabbed:
 				cd = float(cfg.get("espera_depois_do_agarrao_s", 2.0))
 				knock = -_fwd() * 1.5
